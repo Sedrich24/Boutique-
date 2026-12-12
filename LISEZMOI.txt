@@ -1,0 +1,47 @@
+BOUTIQUES DU QUARTIER - GUIDE DE MISE EN LIGNE (GRATUIT)
+
+Fichiers : index.html, firebase-config.js, firestore.rules, manifest.webmanifest, sw.js, icon-192.png, icon-512.png
+
+L'application marche déjà TOUTE SEULE en "mode démo" : ouvre-la, tout fonctionne (code SMS : 123456,
+compte administrateur : 90 00 00 00), mais les données restent sur ton téléphone.
+Pour que tous les clients voient les boutiques de tous les vendeurs, il faut brancher Firebase (étapes A) puis la mettre en ligne (étapes B).
+
+A. BRANCHER FIREBASE (compte Google gratuit)
+1. Va sur console.firebase.google.com > "Ajouter un projet". Nom : boutiques-niger. Désactive Google Analytics.
+2. Menu Build > Authentication > "Commencer" > onglet "Sign-in method" > Téléphone > Activer.
+   POUR TESTER SANS SMS : dans la même page, "Numéros de téléphone pour les tests" : ajoute ton numéro
+   (+227 ...) avec un code de ton choix (par exemple 123456). Les SMS réels sont limités ou payants : regarde les conditions affichées par Firebase avant de lancer.
+3. Menu Build > Firestore Database > "Créer une base de données". Mode production. Choisis la région proposée la plus proche (Europe).
+4. Dans Firestore, onglet "Règles" : efface tout, colle le contenu du fichier firestore.rules.
+   Remplace +227XXXXXXXX par TON numéro (+227 suivi de 8 chiffres, sans espace). Clique "Publier".
+5. Roue dentée (Paramètres du projet) > "Vos applications" > icône Web "</>" > donne un nom > enregistre.
+   Firebase affiche "firebaseConfig". Recopie apiKey, authDomain, projectId et appId dans le fichier firebase-config.js.
+   Dans le même fichier, remplace +227XXXXXXXX par TON numéro : c'est lui qui ouvre l'espace administrateur.
+   (La clé apiKey n'est pas un secret : ce sont les règles du point 4 qui protègent les données.)
+
+B. METTRE EN LIGNE (GitHub Pages)
+1. Crée un compte gratuit sur github.com.
+2. "New repository", nom : boutiques, "Public" (GitHub Pages gratuit demande un dépôt public ; le code de l'interface est de toute façon visible par quiconque ouvre le site, ce sont tes règles Firebase et ton compte qui protègent les données).
+3. "uploading an existing file" : glisse les 7 fichiers, puis "Commit changes".
+4. Settings > Pages > Branch : main, dossier / (root) > Save. Après 1 à 2 minutes : https://TON-NOM.github.io/boutiques/
+5. IMPORTANT : retourne dans Firebase > Authentication > Settings > Domaines autorisés > Ajouter : TON-NOM.github.io
+6. Ouvre l'adresse sur ton téléphone avec Chrome > menu (3 points) > "Installer l'application".
+
+C. PREMIER TEST COMPLET
+1. Connecte-toi avec ton numéro : tu as l'onglet Profil > "Espace administrateur".
+2. Avec un 2e numéro (ou un numéro de test), crée une boutique et ajoute un article avec une photo.
+3. Avec un 3e numéro, contacte la boutique (bouton WhatsApp) puis signale-la : le compteur monte, l'état passe à jaune.
+4. Dans l'espace administrateur : vérifie la boutique (badge), suspends-la, rétablis-la.
+
+COMMENT FONCTIONNENT LES RÈGLES
+- Client : compte obligatoire pour contacter un vendeur. Il peut regarder sans compte.
+- Signalement : seulement après avoir contacté la boutique, une seule fois par boutique.
+- Réputation : aucun signalement = bleu, 1 = jaune, 2 = orange. À 3, la boutique est masquée en attendant ton contrôle (tu peux la rétablir, la suspendre ou la bannir).
+- Badge Vérifié : le vendeur demande un code dans son profil et te l'envoie sur WhatsApp avec une photo devant sa boutique. Tu compares, puis tu cliques "Vérifier".
+
+PHOTOS : elles sont réduites sur le téléphone (environ 100 Ko) et stockées dans Firestore, ce qui évite d'activer l'espace de stockage payant de Firebase.
+
+AVANT LE LANCEMENT PUBLIC
+- Fais relire les pages "Conditions" et "Confidentialité" (textes provisoires) par une personne qui connaît le droit du Niger.
+- Vérifie les limites gratuites de Firebase (SMS, lectures par jour) : si l'application grandit, le palier gratuit ne suffira plus.
+- Plus tard : publication sur Google Play (25 euros, une seule fois) avec le même code.

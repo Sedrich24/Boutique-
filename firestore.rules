@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Remplace +22796789388 par TON numéro (le même que dans firebase-config.js).
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.phone_number == '+22796789388'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function contactPath(shopId) { return /databases/$(database)/documents/contacts/$(request.auth.uid + '_' + shopId); }
+    function reportPath(shopId) { return /databases/$(database)/documents/reports/$(request.auth.uid + '_' + shopId); }
+
+    // Boutiques : une par compte (l'identifiant de la boutique = l'identifiant du compte).
+    match /shops/{shopId} {
+      allow read: if true;
+
+      allow create: if signedIn() && request.auth.uid == shopId
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.verified == false
+        && request.resource.data.reportCount == 0
+        && request.resource.data.contactCount == 0
+        && request.resource.data.status == 'active'
+        && request.resource.data.cleared == false;
+
+      allow update: if isAdmin()
+        // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état
+        || (signedIn() && request.auth.uid == shopId
+            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','phone']))
+        // un client compte un contact (une seule fois par boutique)
+        || (signedIn() && request.auth.uid != shopId
+            && changed().hasOnly(['contactCount'])
+            && request.resource.data.contactCount == resource.data.contactCount + 1
+            && !exists(contactPath(shopId))
+            && existsAfter(contactPath(shopId)))
+        // un client signale une boutique qu'il a contactée (une seule fois)
+        || (signedIn() && request.auth.uid != shopId
+            && changed().hasOnly(['reportCount'])
+            && request.resource.data.reportCount == resource.data.reportCount + 1
+            && exists(contactPath(shopId))
+            && !exists(reportPath(shopId))
+            && existsAfter(reportPath(shopId)));
+
+      allow delete: if isAdmin();
+    }
+
+    // Contacts WhatsApp : un document par client et par boutique.
+    match /contacts/{id} {
+      allow read: if signedIn() && (id.matches(request.auth.uid + '_.*') || isAdmin());
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.shopId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.shopId != request.auth.uid;
+    }
+
+    // Signalements : un document par client et par boutique, visibles par l'administrateur.
+    match /reports/{id} {
+      allow read: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.shopId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.shopId != request.auth.uid;
+    }
+
+    // Articles.
+    match /products/{pid} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.shopId == request.auth.uid
+        && exists(/databases/$(database)/documents/shops/$(request.auth.uid))
+        && request.resource.data.price is number && request.resource.data.price > 0
+        && request.resource.data.thumb.size() < 60000;
+      allow update: if signedIn() && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Photos en grand format (chargées seulement sur la fiche d'un article).
+    match /photos/{pid} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.data.size() < 400000;
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}
