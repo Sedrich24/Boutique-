@@ -155,8 +155,8 @@ var FBCFG = (CFG.firebase && CFG.firebase.apiKey) ? CFG.firebase : null;
 var ADMIN = FBCFG ? String(CFG.adminPhone||'') : '+22790000000';
 var PC = CFG.premium || {};
 var PREM = {
-  freeLimit: PC.freeLimit||5,
-  maxLimit: PC.maxLimit||100,
+  freeLimit: PC.freeLimit||12,
+  maxLimit: PC.maxLimit||50,
   payPhone: PC.payPhone||ADMIN,
   plans: PC.plans||[{label:'1 mois',days:30,price:3000},{label:'3 mois',days:90,price:8000},{label:'12 mois',days:365,price:30000}]
 };

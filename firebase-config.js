@@ -5,8 +5,8 @@ window.BQ_CONFIG = {
   adminPhone: "+22796789388",
   // Premium : limites, numéro Amana pour recevoir les paiements, durées et prix en F CFA.
   premium: {
-    freeLimit: 5,
-    maxLimit: 100,
+    freeLimit: 12,
+    maxLimit: 50,
     payPhone: "+22796789388",
     plans: [
       { label: "1 mois", days: 30, price: 3000 },
