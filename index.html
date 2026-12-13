@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <title>Boutiques du Quartier</title>
-<meta name="claude:search" content="Application de vitrines pour petits commerçants du Niger : on parcourt les articles par ville et catégorie, on ouvre une fiche avec photo et prix, on contacte le vendeur sur WhatsApp. Quatre onglets : accueil, recherche, vendre, profil. Connexion par numéro de téléphone, badge Vérifié, signalements et espace d'administration. Ressemble à un site de petites annonces local, en français.">
+<meta name="claude:search" content="Application de vitrines pour petits commerçants du Niger : on parcourt les articles par ville et catégorie, on ouvre une fiche avec photo et prix, on contacte le vendeur sur WhatsApp. Quatre onglets : accueil, recherche, vendre, profil. Connexion par numéro de téléphone, badge Vérifié, signalements, offre premium et espace d'administration. Ressemble à un site de petites annonces local, en français.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#0E6B5A">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,7 +12,7 @@
   --bg:#F2F5F3; --surface:#FFFFFF; --ink:#13201B; --muted:#586861; --line:#D6DFDA;
   --accent:#0E6B5A; --accent-ink:#FFFFFF; --soft:#E3F0EB;
   --warn-bg:#FFF3D6; --warn-ink:#6B4A0B; --danger:#B3261E;
-  --blue-bg:#E1ECFA; --blue-ink:#1D4E89; --orange-bg:#FFE6CF; --orange-ink:#8A4208; --vbadge:#1D9BF0;
+  --blue-bg:#E1ECFA; --blue-ink:#1D4E89; --orange-bg:#FFE6CF; --orange-ink:#8A4208; --vbadge:#1D9BF0; --vgold:#E3A008;
   --font-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
   --font-body:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
 }
@@ -68,6 +68,23 @@ a{color:var(--accent)}
 .tag.orange{background:var(--orange-bg);color:var(--orange-ink)}
 .tag.red{background:var(--danger);color:#fff}
 .vb{width:1.2em;height:1.2em;flex:none;vertical-align:-.2em;margin-left:.2em}
+.tag.gold{background:linear-gradient(135deg,#F6D365,#E3A008);color:#3B2A00}
+.une-h{margin:6px 0 10px}
+.une{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;margin-bottom:8px;scrollbar-width:none}
+.une::-webkit-scrollbar{display:none}
+.une .card{flex:0 0 150px;scroll-snap-align:start;border-color:var(--vgold)}
+.cmp{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0 16px;font-size:.88rem}
+.cmp>div{background:var(--surface);padding:9px 10px;min-width:0;overflow-wrap:anywhere}
+.cmp .ch{font-family:var(--font-display);font-weight:700}
+.cmp .ch.g{background:linear-gradient(135deg,#F6D365,#E3A008);color:#3B2A00}
+.cmp .lb{color:var(--muted)}
+.cmp .pr{font-weight:600}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 14px}
+.plan{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 6px;cursor:pointer;text-align:center;display:grid;gap:2px}
+.plan b{font-family:var(--font-display)}
+.plan[aria-pressed="true"]{border:2px solid var(--vgold);background:var(--soft)}
+.steps{padding-left:1.2rem;margin:8px 0}
+.steps li{margin-bottom:8px}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px 18px;text-align:center}
 .empty p{margin:6px 0 14px;color:var(--muted)}
 .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;cursor:pointer;text-decoration:none;text-align:center;min-height:46px}
@@ -136,6 +153,13 @@ var CFG = window.BQ_CONFIG || {};
 var APP = CFG.appName || 'Boutiques du Quartier';
 var FBCFG = (CFG.firebase && CFG.firebase.apiKey) ? CFG.firebase : null;
 var ADMIN = FBCFG ? String(CFG.adminPhone||'') : '+22790000000';
+var PC = CFG.premium || {};
+var PREM = {
+  freeLimit: PC.freeLimit||5,
+  maxLimit: PC.maxLimit||100,
+  payPhone: PC.payPhone||ADMIN,
+  plans: PC.plans||[{label:'1 mois',days:30,price:3000},{label:'3 mois',days:90,price:8000},{label:'12 mois',days:365,price:30000}]
+};
 var CATS = ['Vêtements','Nourriture','Beauté','Électronique','Maison','Services','Autre'];
 var CITIES = ['Niamey','Maradi','Zinder','Agadez','Tahoua','Dosso','Tillabéri','Diffa'];
 var REASONS = ['Arnaque ou article non reçu','Faux prix ou fausses photos','Vendeur impoli ou menaçant','Autre'];
@@ -184,6 +208,7 @@ var Demo=(function(){
     ].forEach(function(s,i){
       d.shops[s[0]]={id:s[0],ownerId:s[0],name:s[1],city:s[2],area:s[3],cat:s[4],about:s[5],phone:s[6],verified:s[7],reportCount:s[8],contactCount:s[9],status:'active',cleared:false,verifyCode:'',createdAt:now-(i+10)*864e5};
     });
+    d.shops.u1.premiumUntil=now+25*864e5;
     [
       ['u1','Boubou brodé',25000,'Vêtements','Boubou en coton, broderie à la main. Tailles M à XXL.'],
       ['u1','Chemise en wax',8000,'Vêtements','Chemise homme, tissu wax, coupe droite.'],
@@ -340,7 +365,15 @@ function notFound(){ view('<a class="back" href="#">← Accueil</a><div class="e
 function citySel(){ return '<select class="sel" id="city" aria-label="Ville">'+CITIES.map(function(c){ return '<option'+(c===S.city?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'; }
 function bindCity(){ var c=$('#city'); if(c) c.onchange=function(){ S.city=c.value; lsSet('bq-city',S.city); route(); }; }
 function chips(){ return '<div class="chips" id="chips">'+['Tout'].concat(CATS).map(function(c){ return '<button class="chipb" aria-pressed="'+(c===S.cat)+'" data-cat="'+c+'">'+c+'</button>'; }).join('')+'</div>'; }
-function verTag(s){ return s.verified?'<svg class="vb" viewBox="0 0 24 24" role="img" aria-label="Boutique vérifiée"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="var(--vbadge)"/><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="var(--vbadge)" transform="rotate(45 12 12)"/><path d="M8 12.3l2.8 2.8 5.3-5.6" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>':''; }
+function isPrem(s){ return (s&&s.premiumUntil||0)>Date.now(); }
+function limitOf(s){ return isPrem(s)?PREM.maxLimit:PREM.freeLimit; }
+function dateFr(ms){ return new Date(ms).toLocaleDateString('fr-FR'); }
+function verTag(s){
+  if(!s.verified) return '';
+  var g=isPrem(s), c=g?'var(--vgold)':'var(--vbadge)';
+  return '<svg class="vb" viewBox="0 0 24 24" role="img" aria-label="'+(g?'Boutique vérifiée premium':'Boutique vérifiée')+'"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="'+c+'"/><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="'+c+'" transform="rotate(45 12 12)"/><path d="M8 12.3l2.8 2.8 5.3-5.6" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+function premTag(s){ return isPrem(s)?'<span class="tag gold">★ Premium</span>':''; }
 function repTag(s){
   if(s.status==='banned') return '<span class="tag red">Banni</span>';
   if(s.status==='suspended') return '<span class="tag red">Suspendu</span>';
@@ -356,8 +389,9 @@ function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id
 async function cityData(city){
   var r=await Promise.all([Store.getShops(city),Store.listProducts({city:city})]);
   var map={}; r[0].forEach(function(s){ map[s.id]=s; });
-  var shops=r[0].filter(visible).sort(function(a,b){ return (b.verified?1:0)-(a.verified?1:0)||(b.createdAt||0)-(a.createdAt||0); });
-  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); });
+  var shops=r[0].filter(visible).sort(function(a,b){ return (isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.verified?1:0)-(a.verified?1:0)||(b.createdAt||0)-(a.createdAt||0); });
+  function rank(p){ return (p.createdAt||0)+(isPrem(map[p.shopId])?3*864e5:0); }
+  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return rank(b)-rank(a); });
   return {map:map,shops:shops,prods:prods};
 }
 
@@ -368,8 +402,12 @@ async function vHome(my){
   var d=await cityData(S.city); if(my!==rt) return;
   function fill(){
     var list=d.prods.filter(function(p){ return S.cat==='Tout'||p.cat===S.cat; });
+    var feat=[], seen={};
+    list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
+    var rest=list.filter(function(p){ return feat.indexOf(p)<0; });
     $('#out').innerHTML = list.length
-      ? '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p><div class="grid">'+list.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>'
+      ? (feat.length?'<h2 class="une-h">★ À la une</h2><div class="une">'+feat.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
+        '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p>'+(rest.length?'<div class="grid">'+rest.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')
       : '<div class="empty"><h2>Aucun article ici pour l’instant</h2><p>Soyez le premier vendeur de '+esc(S.city)+' : vos articles seront en tête de liste.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
   }
   fill();
@@ -407,7 +445,7 @@ async function vProduct(my,id){
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
     '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+money(p.price)+'</div>'+
     '<p>'+esc(p.desc||'')+'</p>'+
-    '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></a>'+
+    '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></a>'+
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
     (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit avec votre numéro pour contacter le vendeur.</p>':'')+
     '<button class="btn ghost small" id="fav">'+(fav?'★ Dans mes favoris':'☆ Ajouter aux favoris')+'</button>'+
@@ -433,7 +471,7 @@ async function vShop(my,id){
   else if(!st.contacted) rep='<p class="note">Vous pourrez signaler cette boutique après l’avoir contactée sur WhatsApp.</p>';
   else rep='<details><summary>Signaler cette boutique</summary><label for="why">Raison</label><select class="field" id="why">'+REASONS.map(function(r){ return '<option>'+esc(r)+'</option>'; }).join('')+'</select><div style="margin-top:12px"><button class="btn small danger" id="report">Envoyer le signalement</button></div><div class="msg" id="rmsg" role="status"></div></details>';
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
-    '<h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+repTag(s)+'</div>'+
+    '<h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+premTag(s)+repTag(s)+'</div>'+
     '<p class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</p>'+(s.about?'<p>'+esc(s.about)+'</p>':'')+
     (mine?'<div class="box"><b>C’est votre boutique.</b> <a href="#profil">Gérer ma boutique</a></div>'
       : S.user?'<a class="btn" id="wa" style="width:100%" href="'+waLink(s.phone,'Bonjour, je vous contacte depuis '+APP+'.')+'" target="_blank" rel="noopener">WhatsApp</a>'
@@ -481,7 +519,15 @@ async function vSell(my){
     bindShopForm(function(){ route(); });
     return;
   }
-  view('<div class="top"><h1>Vendre un article</h1></div><p class="meta">Boutique : <b>'+esc(s.name)+'</b></p>'+
+  var have=(await Store.listProducts({shopId:s.id})).length; if(my!==rt) return;
+  var lim=limitOf(s);
+  if(have>=lim){
+    view('<div class="top"><h1>Vendre un article</h1></div><div class="box"><h3>Limite atteinte : '+have+' / '+lim+' articles</h3>'+
+      (isPrem(s)?'<p class="meta">Supprimez un article depuis votre profil pour en ajouter un nouveau.</p>':'<p class="meta">Les boutiques gratuites peuvent publier '+PREM.freeLimit+' articles. Avec le premium : jusqu’à '+PREM.maxLimit+' articles, badge doré, place en tête de liste et statistiques.</p><a class="btn" href="#premium" style="width:100%">Passer premium</a>')+
+      '<p style="margin-top:12px"><a href="#profil">Gérer mes articles</a></p></div>');
+    return;
+  }
+  view('<div class="top"><h1>Vendre un article</h1></div><p class="meta">Boutique : <b>'+esc(s.name)+'</b> · '+have+' / '+lim+' articles</p>'+
     '<form id="pf" novalidate>'+
     '<label for="pph">Photo</label><input class="field" id="pph" type="file" accept="image/*">'+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off">'+
@@ -555,8 +601,10 @@ async function vProfile(my){
     if(s.verified) vstate='<p class="msg">✓ Votre boutique est vérifiée.</p>';
     else if(s.verifyCode) vstate='<p class="meta">Envoyez ce code sur WhatsApp à l’équipe, avec une photo de vous devant votre boutique tenant un papier avec la date du jour.</p><div class="big-code">'+esc(s.verifyCode)+'</div><div style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="'+waLink(ADMIN,'Mon code : '+s.verifyCode+' — boutique « '+s.name+' » ('+s.city+')')+'">Envoyer sur WhatsApp</a></div>';
     else vstate='<button class="btn small" id="askver">Demander le badge Vérifié</button>';
-    h+='<div class="box"><div class="row"><h2>'+esc(s.name)+'</h2>'+verTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
-      '<div class="row" style="gap:24px"><div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts WhatsApp</div></div><div><div class="stat">'+prods.length+'</div><div class="meta">articles</div></div></div></div>'+
+    h+='<div class="box"><div class="row"><h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
+      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts WhatsApp</div></div>':'<div><div class="stat">—</div><div class="meta">contacts WhatsApp<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div></div>'+
+      (isPrem(s)?'<div class="box"><h3>Premium</h3><p class="msg" style="margin:0 0 10px">Actif jusqu’au '+dateFr(s.premiumUntil)+'</p><a class="btn small ghost" href="#premium">Prolonger</a></div>'
+        :'<div class="box"><h3>Passer premium</h3><p class="meta" style="margin:0 0 10px">Jusqu’à '+PREM.maxLimit+' articles, badge doré, en tête de liste, « À la une » et statistiques.</p><a class="btn small" href="#premium">Découvrir le premium</a></div>')+
       (!visible(s)?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
       '<div class="box"><h3>Badge Vérifié</h3>'+vstate+'</div>'+
       '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b><div class="meta">'+money(p.price)+'</div></a><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
@@ -581,26 +629,55 @@ async function vAdmin(my){
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+loading());
   var shops=await Store.getShops(null); if(my!==rt) return;
   function need(s){ return (s.reportCount>=1)||(s.verifyCode&&!s.verified)||s.status!=='active'; }
-  shops.sort(function(a,b){ return (need(b)?1:0)-(need(a)?1:0)||(b.reportCount||0)-(a.reportCount||0); });
+  shops.sort(function(a,b){ return (need(b)?1:0)-(need(a)?1:0)||(isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.reportCount||0)-(a.reportCount||0); });
   function row(s){
     var acts='<button class="btn small" data-a="'+(s.verified?'unver':'ver')+'" data-id="'+esc(s.id)+'">'+(s.verified?'Retirer le badge':'Vérifier')+'</button>'+
       (s.status==='active'?'<button class="btn small ghost" data-a="susp" data-id="'+esc(s.id)+'">Suspendre</button><button class="btn small danger" data-a="ban" data-id="'+esc(s.id)+'">Bannir</button>'
         :'<button class="btn small ghost" data-a="rest" data-id="'+esc(s.id)+'">Rétablir</button>')+
       '<button class="btn small ghost" data-a="reps" data-id="'+esc(s.id)+'">Signalements</button>';
-    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+repTag(s)+'</div>'+
+    var pacts=PREM.plans.map(function(p){ return '<button class="btn small ghost" data-a="pd'+p.days+'" data-id="'+esc(s.id)+'">Premium +'+esc(p.label)+'</button>'; }).join('')+(isPrem(s)?'<button class="btn small danger" data-a="p0" data-id="'+esc(s.id)+'">Retirer le premium</button>':'');
+    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div>'+
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
       '<div class="meta">Contacts : '+(s.contactCount||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
-      '<div class="row" style="margin-top:10px">'+acts+'</div><div id="r-'+esc(s.id)+'"></div></div>';
+      (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
+      '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div><div id="r-'+esc(s.id)+'"></div></div>';
   }
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1><p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
   $('#alist').onclick=async function(e){
     var b=e.target.closest('button[data-a]'); if(!b) return; var id=b.getAttribute('data-id'), a=b.getAttribute('data-a');
     try{
       if(a==='reps'){ var rs=await Store.listReports(id); $('#r-'+id).innerHTML=rs.length?'<ul class="note">'+rs.map(function(r){ return '<li>'+esc(r.reason)+'</li>'; }).join('')+'</ul>':'<p class="note">Aucun signalement.</p>'; return; }
+      var sh=shops.filter(function(x){ return x.id===id; })[0]||{};
+      if(a==='p0'){ await Store.adminUpdateShop(id,{premiumUntil:0}); toast('Premium retiré.'); route(); return; }
+      if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
       var patch={ver:{verified:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
       await Store.adminUpdateShop(id,patch); toast('Mis à jour.'); route();
     }catch(x){ toast(x.message); }
   };
+}
+
+async function vPremium(my){
+  if(!S.user){ S.after='#premium'; location.hash='connexion'; return; }
+  view('<a class="back" href="#profil">← Profil</a>'+loading());
+  var s=await Store.getShop(S.user.uid); if(my!==rt) return;
+  if(!s){ view('<a class="back" href="#profil">← Profil</a><div class="empty"><h2>Créez d’abord votre boutique</h2><p>Le premium s’applique à votre boutique.</p><a class="btn" href="#vendre">Créer ma boutique</a></div>'); return; }
+  var idx=Math.min(1,PREM.plans.length-1);
+  var rows=[['Articles',String(PREM.freeLimit),String(PREM.maxLimit)],['Badge vérifié','Bleu','Doré'],['Place dans les listes','Normale','En tête'],['Section « À la une »','Non','Oui'],['Statistiques','Non','Contacts WhatsApp'],['Vérification','Normale','Prioritaire']];
+  function draw(){
+    var pl=PREM.plans[idx];
+    var msg='Bonjour, je paie le premium « '+pl.label+' » ('+money(pl.price)+') par Amana pour ma boutique « '+s.name+' » ('+s.city+'). Voici la preuve de paiement.';
+    view('<a class="back" href="#profil">← Profil</a><h1 class="big">Passer premium</h1>'+
+      (isPrem(s)?'<p class="msg">Votre premium est actif jusqu’au '+dateFr(s.premiumUntil)+'. Un nouveau paiement s’ajoute à cette date.</p>':'<p class="meta">Plus de visibilité pour votre boutique.</p>')+
+      '<div class="cmp"><div class="ch"></div><div class="ch">Gratuit</div><div class="ch g">Premium</div>'+
+      rows.map(function(r){ return '<div class="lb">'+esc(r[0])+'</div><div>'+esc(r[1])+'</div><div class="pr">'+esc(r[2])+'</div>'; }).join('')+'</div>'+
+      '<p class="note" style="margin-top:-8px">Le badge doré s’affiche si votre boutique est vérifiée. Le premium ne protège pas des signalements : 3 signalements masquent toujours la boutique.</p>'+
+      '<h2 style="margin:16px 0 4px">Choisissez la durée</h2><div class="plans" id="plans">'+PREM.plans.map(function(p,i){ return '<button class="plan" data-i="'+i+'" aria-pressed="'+(i===idx)+'"><b>'+esc(p.label)+'</b><span class="price">'+money(p.price)+'</span></button>'; }).join('')+'</div>'+
+      '<div class="box"><h3>Comment payer</h3><ol class="steps"><li>Envoyez <b>'+money(pl.price)+'</b> par <b>Amana</b> au <b>'+esc(fmtPhone(PREM.payPhone))+'</b>.</li><li>Envoyez la capture du paiement sur WhatsApp avec le bouton ci-dessous.</li><li>Dès que l’équipe a vu le paiement, votre premium est activé.</li></ol>'+
+      '<a class="btn" style="width:100%" target="_blank" rel="noopener" href="'+waLink(PREM.payPhone,msg)+'">Envoyer la preuve sur WhatsApp</a>'+
+      '<p class="note">Cette application ne prend aucun paiement. Rien n’est activé avant que l’équipe ait vérifié le paiement.</p></div>');
+    $('#plans').onclick=function(e){ var b=e.target.closest('button[data-i]'); if(!b) return; idx=parseInt(b.getAttribute('data-i'),10); draw(); };
+  }
+  draw();
 }
 
 function vLegal(my,t){
@@ -622,6 +699,7 @@ function route(){
   else if(h==='vendre'){ setTab('sell'); run(function(){ return vSell(my); }); }
   else if(h==='profil'){ setTab('me'); run(function(){ return vProfile(my); }); }
   else if(h==='connexion'){ setTab('me'); vLogin(my); }
+  else if(h==='premium'){ setTab('me'); run(function(){ return vPremium(my); }); }
   else if(h==='admin'){ setTab('me'); run(function(){ return vAdmin(my); }); }
   else if(h==='conditions'||h==='confidentialite'){ setTab('me'); vLegal(my,h); }
   else if(h.indexOf('article-')===0){ setTab('home'); run(function(){ return vProduct(my,h.slice(8)); }); }

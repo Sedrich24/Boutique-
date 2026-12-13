@@ -19,12 +19,13 @@ service cloud.firestore {
         && request.resource.data.reportCount == 0
         && request.resource.data.contactCount == 0
         && request.resource.data.status == 'active'
-        && request.resource.data.cleared == false;
+        && request.resource.data.cleared == false
+        && !('premiumUntil' in request.resource.data);
 
       allow update: if isAdmin()
         // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état
         || (signedIn() && request.auth.uid == shopId
-            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','phone']))
+            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','phone','premiumUntil']))
         // un client compte un contact (une seule fois par boutique)
         || (signedIn() && request.auth.uid != shopId
             && changed().hasOnly(['contactCount'])
