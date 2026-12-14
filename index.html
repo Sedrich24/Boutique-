@@ -191,7 +191,11 @@ function errMsg(e){
     'auth/user-not-found':'E-mail ou mot de passe incorrect.',
     'auth/too-many-requests':'Trop d’essais. Attendez quelques minutes et réessayez.',
     'auth/network-request-failed':'Pas de connexion internet. Réessayez.',
-    'auth/operation-not-allowed':'La connexion par e-mail n’est pas encore activée dans Firebase.'
+    'auth/operation-not-allowed':'Ce mode de connexion n’est pas encore activé dans Firebase.',
+    'auth/popup-closed-by-user':'Connexion annulée.',
+    'auth/cancelled-popup-request':'Connexion annulée.',
+    'auth/popup-blocked':'Le navigateur a bloqué la fenêtre Google. Autorisez-la ou utilisez votre e-mail.',
+    'auth/unauthorized-domain':'Ce site n’est pas autorisé dans Firebase (Domaines autorisés).'
   };
   return m[c]||(e&&e.message)||'Une erreur est survenue. Réessayez.';
 }
@@ -283,6 +287,7 @@ var Demo=(function(){
       cur={uid:a[email].uid,phone:'',email:email}; lsSet(UKEY,cur); return Promise.resolve(cur);
     },
     resetPassword:function(email){ return Promise.resolve(); },
+    signInGoogle:function(){ var a=lsGet(AKEY,{}), e='demo.google@gmail.com'; if(!a[e]){ a[e]={uid:'egoogle',pass:'-'}; lsSet(AKEY,a); } cur={uid:a[e].uid,phone:'',email:e}; lsSet(UKEY,cur); return Promise.resolve(cur); },
     signOut:function(){ cur=null; lsSet(UKEY,null); return Promise.resolve(); },
     getShops:function(city){ var d=load(); return Promise.resolve(Object.keys(d.shops).map(function(k){return d.shops[k];}).filter(function(s){ return !city||s.city===city; })); },
     getShop:function(id){ return Promise.resolve(load().shops[id]||null); },
@@ -354,6 +359,7 @@ var Fire=(function(){
     signUpEmail:function(email,pass){ return auth.createUserWithEmailAndPassword(String(email||'').trim(),pass).then(function(r){ cur={uid:r.user.uid,phone:'',email:r.user.email||''}; return cur; }); },
     signInEmail:function(email,pass){ return auth.signInWithEmailAndPassword(String(email||'').trim(),pass).then(function(r){ cur={uid:r.user.uid,phone:r.user.phoneNumber||'',email:r.user.email||''}; return cur; }); },
     resetPassword:function(email){ return auth.sendPasswordResetEmail(String(email||'').trim()); },
+    signInGoogle:function(){ var pr=new firebase.auth.GoogleAuthProvider(); pr.setCustomParameters({prompt:'select_account'}); return auth.signInWithPopup(pr).then(function(r){ cur={uid:r.user.uid,phone:r.user.phoneNumber||'',email:r.user.email||''}; return cur; }); },
     signOut:function(){ return auth.signOut().then(function(){ cur=null; }); },
     getShops:function(city){ var q=db.collection('shops'); if(city) q=q.where('city','==',city); return q.get().then(docs); },
     getShop:function(id){ return db.collection('shops').doc(id).get().then(function(d){ if(!d.exists) return null; var o=d.data(); o.id=d.id; return o; }); },
@@ -625,7 +631,8 @@ function vLogin(my){
   function legal(){ return '<p class="note"><a href="#conditions">Conditions</a> · <a href="#confidentialite">Confidentialité</a></p>'; }
   function emailView(){
     view('<div class="top"><h1>Connexion</h1></div><p class="meta">Un compte gratuit avec votre e-mail suffit pour contacter les vendeurs, vendre et signaler un problème.</p>'+
-      '<label for="em">Adresse e-mail</label><input class="field" id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="none" value="'+esc(L.email||'')+'">'+
+      '<button class="btn" id="gg" style="width:100%">Continuer avec Google</button><p class="note" style="text-align:center">ou avec votre e-mail</p>'+
+      '<label for="em" style="margin-top:6px">Adresse e-mail</label><input class="field" id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="none" value="'+esc(L.email||'')+'">'+
       '<label for="pw">Mot de passe (6 caractères minimum)</label><input class="field" id="pw" type="password" autocomplete="current-password">'+
       '<div class="err" id="err" role="alert"></div>'+
       '<div class="btns"><button class="btn" id="signin">Se connecter</button><button class="btn ghost" id="signup">Créer un compte</button></div>'+
@@ -637,6 +644,7 @@ function vLogin(my){
       L.email=em; var bs=$$('#signin,#signup'); bs.forEach(function(b){ b.disabled=true; });
       (kind==='up'?Store.signUpEmail(em,pw):Store.signInEmail(em,pw)).then(done).catch(function(e){ $('#err').className='err'; $('#err').textContent=errMsg(e); bs.forEach(function(b){ b.disabled=false; }); });
     }
+    $('#gg').onclick=function(){ var g=this; g.disabled=true; Store.signInGoogle().then(done).catch(function(e){ $('#err').className='err'; $('#err').textContent=errMsg(e); g.disabled=false; }); };
     $('#signin').onclick=function(){ submit('in'); };
     $('#signup').onclick=function(){ submit('up'); };
     $('#forgot').onclick=function(e){
