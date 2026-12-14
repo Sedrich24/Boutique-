@@ -648,6 +648,11 @@ async function vAdmin(my){
     try{
       if(a==='reps'){ var rs=await Store.listReports(id); $('#r-'+id).innerHTML=rs.length?'<ul class="note">'+rs.map(function(r){ return '<li>'+esc(r.reason)+'</li>'; }).join('')+'</ul>':'<p class="note">Aucun signalement.</p>'; return; }
       var sh=shops.filter(function(x){ return x.id===id; })[0]||{};
+      if((a==='p0'||a.indexOf('pd')===0)&&b.getAttribute('data-sure')!=='1'){
+        var was=b.textContent; b.setAttribute('data-sure','1'); b.textContent='Confirmer pour '+sh.name+' ?';
+        setTimeout(function(){ if(b.isConnected){ b.removeAttribute('data-sure'); b.textContent=was; } },5000);
+        return;
+      }
       if(a==='p0'){ await Store.adminUpdateShop(id,{premiumUntil:0}); toast('Premium retiré.'); route(); return; }
       if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
       var patch={ver:{verified:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
