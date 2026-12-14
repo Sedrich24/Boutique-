@@ -744,16 +744,22 @@ async function vAdmin(my){
   function row(s){
     var acts=(s.approved===false?'<button class="btn small" data-a="appr" data-id="'+esc(s.id)+'">Approuver</button>':'')+'<button class="btn small" data-a="'+(s.verified?'unver':'ver')+'" data-id="'+esc(s.id)+'">'+(s.verified?'Retirer le badge':'Vérifier')+'</button>'+
       (s.status==='active'?'<button class="btn small ghost" data-a="susp" data-id="'+esc(s.id)+'">Suspendre</button><button class="btn small danger" data-a="ban" data-id="'+esc(s.id)+'">Bannir</button>'
-        :'<button class="btn small ghost" data-a="rest" data-id="'+esc(s.id)+'">Rétablir</button>')+
-      '<button class="btn small ghost" data-a="reps" data-id="'+esc(s.id)+'">Signalements</button>';
+        :'<button class="btn small ghost" data-a="rest" data-id="'+esc(s.id)+'">Rétablir</button>');
     var pacts=PREM.plans.map(function(p){ return '<button class="btn small ghost" data-a="pd'+p.days+'" data-id="'+esc(s.id)+'">Premium +'+esc(p.label)+'</button>'; }).join('')+(isPrem(s)?'<button class="btn small danger" data-a="p0" data-id="'+esc(s.id)+'">Retirer le premium</button>':'');
-    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+
+    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+((s.reportCount||0)>0?'<div class="row" id="r-'+esc(s.id)+'" style="margin:6px 0"><span class="meta">Chargement des raisons…</span></div>':'')+
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
       '<div class="meta">Contacts : '+(s.contactCount||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
-      '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div><div id="r-'+esc(s.id)+'"></div></div>';
+      '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div></div>';
   }
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1><p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
+  shops.forEach(function(s){
+    if((s.reportCount||0)<1) return;
+    Store.listReports(s.id).then(function(rs){
+      var el=document.getElementById('r-'+s.id); if(!el) return;
+      el.innerHTML=rs.length?rs.map(function(r){ return '<span class="tag orange">'+esc(r.reason)+'</span>'; }).join(''):'<span class="meta">Raison non disponible.</span>';
+    }).catch(function(){ var el=document.getElementById('r-'+s.id); if(el) el.innerHTML='<span class="meta">Raisons non lisibles.</span>'; });
+  });
   $('#alist').onclick=async function(e){
     var b=e.target.closest('button[data-a]'); if(!b) return; var id=b.getAttribute('data-id'), a=b.getAttribute('data-a');
     try{
