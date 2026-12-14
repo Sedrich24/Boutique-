@@ -2,9 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Remplace +22796789388 par TON numéro (le même que dans firebase-config.js).
+    // Le numéro +22796789388 est celui de l'administrateur (le même que dans firebase-config.js).
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.token.phone_number == '+22796789388'; }
+    // Numéro vérifié par SMS (vide si le compte est connecté par e-mail).
+    function authPhone() { return ('phone_number' in request.auth.token) ? request.auth.token.phone_number : ''; }
+    function isAdmin() { return signedIn() && authPhone() == '+22796789388'; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function contactPath(shopId) { return /databases/$(database)/documents/contacts/$(request.auth.uid + '_' + shopId); }
     function reportPath(shopId) { return /databases/$(database)/documents/reports/$(request.auth.uid + '_' + shopId); }
@@ -13,8 +15,13 @@ service cloud.firestore {
     match /shops/{shopId} {
       allow read: if true;
 
+      // Création : le numéro WhatsApp est au format +227 + 8 chiffres.
+      // La boutique est approuvée d'office seulement si ce numéro est celui vérifié par SMS ;
+      // sinon elle attend l'approbation de l'administrateur.
       allow create: if signedIn() && request.auth.uid == shopId
-        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('[+]227[0-9]{8}')
+        && request.resource.data.approved == (authPhone() == request.resource.data.phone)
         && request.resource.data.verified == false
         && request.resource.data.reportCount == 0
         && request.resource.data.contactCount == 0
@@ -23,9 +30,14 @@ service cloud.firestore {
         && !('premiumUntil' in request.resource.data);
 
       allow update: if isAdmin()
-        // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état
+        // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état, ni le premium, ni l'approbation.
+        // Le numéro ne peut être corrigé que tant que la boutique n'est pas approuvée.
         || (signedIn() && request.auth.uid == shopId
-            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','phone','premiumUntil']))
+            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','premiumUntil','approved'])
+            && (!changed().hasAny(['phone'])
+                || (resource.data.approved == false
+                    && request.resource.data.phone is string
+                    && request.resource.data.phone.matches('[+]227[0-9]{8}'))))
         // un client compte un contact (une seule fois par boutique)
         || (signedIn() && request.auth.uid != shopId
             && changed().hasOnly(['contactCount'])
@@ -71,14 +83,22 @@ service cloud.firestore {
         && request.resource.data.price is number && request.resource.data.price > 0
         && request.resource.data.thumb.size() < 60000;
       allow update: if signedIn() && resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerId == request.auth.uid;
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.shopId == resource.data.shopId
+        && request.resource.data.price is number && request.resource.data.price > 0
+        && request.resource.data.thumb.size() < 60000;
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
 
     // Photos en grand format (chargées seulement sur la fiche d'un article).
+    // Seul le propriétaire d'une photo peut la remplacer.
     match /photos/{pid} {
       allow read: if true;
-      allow create, update: if signedIn()
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.data.size() < 400000;
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.data.size() < 400000;
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());

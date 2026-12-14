@@ -85,6 +85,8 @@ a{color:var(--accent)}
 .plan[aria-pressed="true"]{border:2px solid var(--vgold);background:var(--soft)}
 .steps{padding-left:1.2rem;margin:8px 0}
 .steps li{margin-bottom:8px}
+.card.sold{opacity:.55}
+.line.col{flex-direction:column;align-items:stretch}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px 18px;text-align:center}
 .empty p{margin:6px 0 14px;color:var(--muted)}
 .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:600;padding:12px 18px;cursor:pointer;text-decoration:none;text-align:center;min-height:46px}
@@ -179,6 +181,34 @@ function toast(m){ var t=$('#toast'); t.textContent=m; t.hidden=false; clearTime
 function fmtPhone(p){ var d=digits(p).slice(-8); return '+227 '+d.replace(/(\d{2})(?=\d)/g,'$1 ').trim(); }
 function waLink(phone,text){ return 'https://wa.me/'+digits(phone)+(text?'?text='+encodeURIComponent(text):''); }
 
+function errMsg(e){
+  var c=(e&&e.code)||'', m={
+    'auth/email-already-in-use':'Cet e-mail a déjà un compte. Appuyez sur « Se connecter ».',
+    'auth/invalid-email':'Cette adresse e-mail n’est pas valide.',
+    'auth/weak-password':'Mot de passe trop court : 6 caractères minimum.',
+    'auth/invalid-credential':'E-mail ou mot de passe incorrect.',
+    'auth/wrong-password':'E-mail ou mot de passe incorrect.',
+    'auth/user-not-found':'E-mail ou mot de passe incorrect.',
+    'auth/too-many-requests':'Trop d’essais. Attendez quelques minutes et réessayez.',
+    'auth/network-request-failed':'Pas de connexion internet. Réessayez.',
+    'auth/operation-not-allowed':'La connexion par e-mail n’est pas encore activée dans Firebase.'
+  };
+  return m[c]||(e&&e.message)||'Une erreur est survenue. Réessayez.';
+}
+function randCode(){ return String(Math.floor(1000+Math.random()*9000)); }
+function shareUrl(hash){ return location.href.split('#')[0]+'#'+hash; }
+function shareRow(hash,text){
+  var u=shareUrl(hash);
+  return '<div class="row" style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(text+' '+u)+'">Partager sur WhatsApp</a><button class="btn small ghost" data-copy="'+esc(u)+'">Copier le lien</button></div>';
+}
+function isStandalone(){ try{ return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true; }catch(e){ return false; } }
+function installSteps(ios){
+  return ios
+    ? '<ol class="steps"><li>Ouvrez cette page dans <b>Safari</b> (pas dans Chrome).</li><li>Appuyez sur le bouton <b>Partager</b> : un carré avec une flèche vers le haut, en bas de l’écran.</li><li>Choisissez <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.</li></ol>'
+    : '<ol class="steps"><li>Ouvrez cette page dans <b>Chrome</b>.</li><li>Appuyez sur les <b>trois points ⋮</b> en haut à droite.</li><li>Choisissez <b>« Installer l’application »</b> ou <b>« Ajouter à l’écran d’accueil »</b>.</li></ol>';
+}
+function isIOS(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent||''); }
+
 function compress(file,max,q){
   return new Promise(function(res,rej){
     var img=new Image(), url=URL.createObjectURL(file);
@@ -195,7 +225,7 @@ function compress(file,max,q){
 
 /* ---------- données de démonstration (sur ce téléphone seulement) ---------- */
 var Demo=(function(){
-  var KEY='bq-demo-db', UKEY='bq-demo-user', cur=lsGet(UKEY,null), pend=null;
+  var KEY='bq-demo-db', UKEY='bq-demo-user', AKEY='bq-demo-acc', cur=lsGet(UKEY,null), pend=null;
   function seed(){
     var now=Date.now(), d={shops:{},products:{},photos:{},contacts:{},reports:{}};
     [
@@ -237,14 +267,29 @@ var Demo=(function(){
     sendCode:function(phone){ pend=phone; return Promise.resolve(); },
     confirmCode:function(code){
       if(code!=='123456') return Promise.reject(new Error('Code incorrect. En mode démo, le code est 123456.'));
-      cur={uid:'u'+digits(pend),phone:pend}; lsSet(UKEY,cur); return Promise.resolve(cur);
+      cur={uid:'u'+digits(pend),phone:pend,email:''}; lsSet(UKEY,cur); return Promise.resolve(cur);
     },
+    signUpEmail:function(email,pass){
+      email=String(email||'').trim().toLowerCase(); var a=lsGet(AKEY,{});
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return Promise.reject({code:'auth/invalid-email'});
+      if(String(pass||'').length<6) return Promise.reject({code:'auth/weak-password'});
+      if(a[email]) return Promise.reject({code:'auth/email-already-in-use'});
+      a[email]={uid:'e'+Date.now(),pass:pass}; lsSet(AKEY,a);
+      cur={uid:a[email].uid,phone:'',email:email}; lsSet(UKEY,cur); return Promise.resolve(cur);
+    },
+    signInEmail:function(email,pass){
+      email=String(email||'').trim().toLowerCase(); var a=lsGet(AKEY,{});
+      if(!a[email]||a[email].pass!==pass) return Promise.reject({code:'auth/invalid-credential'});
+      cur={uid:a[email].uid,phone:'',email:email}; lsSet(UKEY,cur); return Promise.resolve(cur);
+    },
+    resetPassword:function(email){ return Promise.resolve(); },
     signOut:function(){ cur=null; lsSet(UKEY,null); return Promise.resolve(); },
     getShops:function(city){ var d=load(); return Promise.resolve(Object.keys(d.shops).map(function(k){return d.shops[k];}).filter(function(s){ return !city||s.city===city; })); },
     getShop:function(id){ return Promise.resolve(load().shops[id]||null); },
     saveShop:function(patch){
       var d=load(), id=uid(), s=d.shops[id];
-      if(!s){ s={id:id,ownerId:id,phone:cur.phone,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:'',createdAt:Date.now()}; }
+      if(!s){ var ph=patch.phone||cur.phone, ap=!!cur.phone&&ph===cur.phone;
+        s={id:id,ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()}; }
       Object.keys(patch).forEach(function(k){ s[k]=patch[k]; });
       d.shops[id]=s; save(d); return Promise.resolve(s);
     },
@@ -258,6 +303,10 @@ var Demo=(function(){
     addProduct:function(p,photo){
       var d=load(), id='p'+Date.now(); p.id=id; p.ownerId=uid(); p.shopId=uid(); p.createdAt=Date.now();
       d.products[id]=p; d.photos[id]=photo; save(d); return Promise.resolve(id);
+    },
+    updateProduct:function(id,patch,photo){
+      var d=load(), p=d.products[id]; if(!p||p.ownerId!==uid()) return Promise.reject(new Error('Article introuvable.'));
+      Object.keys(patch).forEach(function(k){ p[k]=patch[k]; }); if(photo) d.photos[id]=photo; save(d); return Promise.resolve();
     },
     deleteProduct:function(id){ var d=load(); delete d.products[id]; delete d.photos[id]; save(d); return Promise.resolve(); },
     contactState:function(shopId){ var d=load(), k=uid()+'_'+shopId; return Promise.resolve({contacted:!!d.contacts[k],reported:!!d.reports[k]}); },
@@ -292,7 +341,7 @@ var Fire=(function(){
       return loadScripts([base+'firebase-app-compat.js',base+'firebase-auth-compat.js',base+'firebase-firestore-compat.js']).then(function(){
         firebase.initializeApp(FBCFG); auth=firebase.auth(); auth.languageCode='fr'; db=firebase.firestore();
         return new Promise(function(res){ var first=true; auth.onAuthStateChanged(function(u){
-          cur=u?{uid:u.uid,phone:u.phoneNumber}:null; if(first){ first=false; res(); } });
+          cur=u?{uid:u.uid,phone:u.phoneNumber||'',email:u.email||''}:null; if(first){ first=false; res(); } });
         });
       });
     },
@@ -301,7 +350,10 @@ var Fire=(function(){
       if(!verifier) verifier=new firebase.auth.RecaptchaVerifier('recaptcha',{size:'invisible'});
       return auth.signInWithPhoneNumber(phone,verifier).then(function(r){ conf=r; }).catch(function(e){ try{ verifier.clear(); }catch(x){} verifier=null; throw e; });
     },
-    confirmCode:function(code){ return conf.confirm(code).then(function(r){ cur={uid:r.user.uid,phone:r.user.phoneNumber}; return cur; }); },
+    confirmCode:function(code){ return conf.confirm(code).then(function(r){ cur={uid:r.user.uid,phone:r.user.phoneNumber||'',email:r.user.email||''}; return cur; }); },
+    signUpEmail:function(email,pass){ return auth.createUserWithEmailAndPassword(String(email||'').trim(),pass).then(function(r){ cur={uid:r.user.uid,phone:'',email:r.user.email||''}; return cur; }); },
+    signInEmail:function(email,pass){ return auth.signInWithEmailAndPassword(String(email||'').trim(),pass).then(function(r){ cur={uid:r.user.uid,phone:r.user.phoneNumber||'',email:r.user.email||''}; return cur; }); },
+    resetPassword:function(email){ return auth.sendPasswordResetEmail(String(email||'').trim()); },
     signOut:function(){ return auth.signOut().then(function(){ cur=null; }); },
     getShops:function(city){ var q=db.collection('shops'); if(city) q=q.where('city','==',city); return q.get().then(docs); },
     getShop:function(id){ return db.collection('shops').doc(id).get().then(function(d){ if(!d.exists) return null; var o=d.data(); o.id=d.id; return o; }); },
@@ -309,7 +361,8 @@ var Fire=(function(){
       var id=uid(), ref=db.collection('shops').doc(id);
       return ref.get().then(function(d){
         if(d.exists) return ref.update(patch);
-        var s={ownerId:id,phone:cur.phone,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:'',createdAt:Date.now()};
+        var ph=patch.phone||cur.phone, ap=!!cur.phone&&ph===cur.phone;
+        var s={ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()};
         Object.keys(patch).forEach(function(k){ s[k]=patch[k]; });
         return ref.set(s);
       }).then(function(){ return Fire.getShop(id); });
@@ -326,6 +379,11 @@ var Fire=(function(){
       var ref=db.collection('products').doc(), b=db.batch(); p.ownerId=uid(); p.shopId=uid(); p.createdAt=Date.now();
       b.set(ref,p); b.set(db.collection('photos').doc(ref.id),{ownerId:uid(),data:photo});
       return b.commit().then(function(){ return ref.id; });
+    },
+    updateProduct:function(id,patch,photo){
+      var b=db.batch(); b.update(db.collection('products').doc(id),patch);
+      if(photo) b.set(db.collection('photos').doc(id),{ownerId:uid(),data:photo});
+      return b.commit();
     },
     deleteProduct:function(id){ var b=db.batch(); b.delete(db.collection('products').doc(id)); b.delete(db.collection('photos').doc(id)); return b.commit(); },
     contactState:function(shopId){
@@ -353,11 +411,11 @@ var Fire=(function(){
 var Store = FBCFG ? Fire : Demo;
 
 /* ---------- état et affichage ---------- */
-var S = {city:lsGet('bq-city','Niamey'),cat:'Tout',q:'',user:null,after:'',favs:lsGet('bq-favs',[]),L:{step:1,phone:''}};
+var S = {city:lsGet('bq-city','Niamey'),cat:'Tout',q:'',user:null,after:'',favs:lsGet('bq-favs',[]),L:{step:1,phone:'',mode:'email',email:''}};
 if(CITIES.indexOf(S.city)<0) S.city='Niamey';
 var app=$('#app'), rt=0;
 function isAdmin(){ return !!(S.user&&S.user.phone===ADMIN); }
-function visible(s){ return s.status==='active'&&((s.reportCount||0)<3||s.cleared); }
+function visible(s){ return s.status==='active'&&s.approved!==false&&((s.reportCount||0)<3||s.cleared); }
 function view(h){ app.innerHTML=h; }
 function loading(){ return '<p class="note" style="text-align:center;margin:40px 0">Chargement…</p>'; }
 function failed(e){ view('<div class="empty"><h2>Chargement impossible</h2><p>'+esc(e&&e.message?e.message:'Vérifiez votre connexion et réessayez.')+'</p><button class="btn" id="retry">Réessayer</button></div>'); var b=$('#retry'); if(b) b.onclick=route; }
@@ -383,7 +441,7 @@ function repTag(s){
   return '<span class="tag orange">'+n+' signalements</span>';
 }
 function phCard(p){ return '<div class="ph">'+(p.thumb?'<img src="'+p.thumb+'" alt="" loading="lazy">':'<span>'+initial(p.name)+'</span>')+'</div>'; }
-function card(p,s){ return '<a class="card" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+money(p.price)+'</span><span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
+function card(p,s){ return '<a class="card'+(p.sold?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+money(p.price)+'</span>'+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':'')+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
 function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id)+'"><div><b>'+esc(s.name)+'</b><div class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div></div><div class="row" style="justify-content:flex-end">'+verTag(s)+'</div></a>'; }
 
 async function cityData(city){
@@ -391,19 +449,21 @@ async function cityData(city){
   var map={}; r[0].forEach(function(s){ map[s.id]=s; });
   var shops=r[0].filter(visible).sort(function(a,b){ return (isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.verified?1:0)-(a.verified?1:0)||(b.createdAt||0)-(a.createdAt||0); });
   function rank(p){ return (p.createdAt||0)+(isPrem(map[p.shopId])?3*864e5:0); }
-  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return rank(b)-rank(a); });
+  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return (a.sold?1:0)-(b.sold?1:0)||rank(b)-rank(a); });
   return {map:map,shops:shops,prods:prods};
 }
 
 /* ---------- vues ---------- */
 async function vHome(my){
-  view('<div class="top"><h1>'+esc(APP)+'</h1>'+citySel()+'</div>'+chips()+'<div id="out">'+loading()+'</div>');
+  var hint=(!isStandalone()&&!lsGet('bq-hint',false))?'<div class="box" id="hint"><h3>Installer l’application</h3><p class="meta" style="margin:0">Gardez-la sur votre écran d’accueil, comme une application.</p>'+installSteps(isIOS())+'<button class="btn small ghost" id="hintok">Compris</button></div>':'';
+  view('<div class="top"><h1>'+esc(APP)+'</h1>'+citySel()+'</div>'+hint+chips()+'<div id="out">'+loading()+'</div>');
   bindCity();
+  var hk=$('#hintok'); if(hk) hk.onclick=function(){ lsSet('bq-hint',true); var h=$('#hint'); if(h) h.remove(); };
   var d=await cityData(S.city); if(my!==rt) return;
   function fill(){
     var list=d.prods.filter(function(p){ return S.cat==='Tout'||p.cat===S.cat; });
     var feat=[], seen={};
-    list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
+    list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!p.sold&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
     var rest=list.filter(function(p){ return feat.indexOf(p)<0; });
     $('#out').innerHTML = list.length
       ? (feat.length?'<h2 class="une-h">★ À la une</h2><div class="une">'+feat.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
@@ -439,16 +499,18 @@ async function vProduct(my,id){
   var own=S.user&&S.user.uid===p.shopId, fav=S.favs.indexOf(p.id)>-1;
   var msg='Bonjour, je suis intéressé(e) par « '+p.name+' » ('+money(p.price)+') vu sur '+APP+'.';
   var wa = own?'<span class="btn" aria-disabled="true" style="opacity:.55">Votre article</span>'
+    : p.sold?'<span class="btn" aria-disabled="true" style="opacity:.55">Article vendu</span>'
     : S.user?'<a class="btn" id="wa" href="'+waLink(s.phone,msg)+'" target="_blank" rel="noopener">WhatsApp</a>'
     : '<button class="btn" id="needlogin">WhatsApp</button>';
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
-    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+money(p.price)+'</div>'+
+    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+money(p.price)+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+
     '<p>'+esc(p.desc||'')+'</p>'+
     '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></a>'+
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
     (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit avec votre numéro pour contacter le vendeur.</p>':'')+
     '<button class="btn ghost small" id="fav">'+(fav?'★ Dans mes favoris':'☆ Ajouter aux favoris')+'</button>'+
+    shareRow('article-'+p.id,'Regarde « '+p.name+' » ('+money(p.price)+') sur '+APP+' :')+
     '<div class="tips" style="margin-top:16px"><h3>Pour acheter en sécurité</h3><ul><li>Payez à la livraison ou en main propre.</li><li>N’envoyez jamais d’argent à l’avance à un inconnu.</li><li>Préférez les boutiques avec le badge Vérifié.</li></ul></div>');
   var w=$('#wa'); if(w) w.addEventListener('click',function(){ Store.contact(p.shopId).catch(function(){}); });
   var n=$('#needlogin'); if(n) n.onclick=function(){ S.after=location.hash; location.hash='connexion'; };
@@ -461,7 +523,7 @@ async function vShop(my,id){
   var s=await Store.getShop(id); if(my!==rt) return; if(!s) return notFound();
   var mine=S.user&&S.user.uid===id;
   if(!visible(s)&&!mine&&!isAdmin()) return notFound();
-  var prods=(await Store.listProducts({shopId:id})).sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); }); if(my!==rt) return;
+  var prods=(await Store.listProducts({shopId:id})).sort(function(a,b){ return (a.sold?1:0)-(b.sold?1:0)||(b.createdAt||0)-(a.createdAt||0); }); if(my!==rt) return;
   var st={contacted:false,reported:false};
   if(S.user&&!mine){ try{ st=await Store.contactState(id); }catch(e){} if(my!==rt) return; }
   var rep;
@@ -476,6 +538,7 @@ async function vShop(my,id){
     (mine?'<div class="box"><b>C’est votre boutique.</b> <a href="#profil">Gérer ma boutique</a></div>'
       : S.user?'<a class="btn" id="wa" style="width:100%" href="'+waLink(s.phone,'Bonjour, je vous contacte depuis '+APP+'.')+'" target="_blank" rel="noopener">WhatsApp</a>'
       :'<button class="btn" id="needlogin" style="width:100%">WhatsApp</button>')+
+    shareRow('boutique-'+s.id,'Découvre la boutique « '+s.name+' » sur '+APP+' :')+
     '<h2 style="margin:20px 0 10px">Articles ('+prods.length+')</h2>'+
     (prods.length?'<div class="grid">'+prods.map(function(p){ return card(p,s); }).join('')+'</div>':'<div class="empty"><p>Cette boutique n’a pas encore d’articles.</p></div>')+
     '<div class="box" style="margin-top:20px">'+rep+'<p class="note">Un signalement ne prouve pas qu’une boutique est malhonnête : chaque cas est vérifié. L’application met en relation. Le vendeur est responsable de ses articles et de la livraison.</p></div>');
@@ -490,11 +553,13 @@ async function vShop(my,id){
 
 function shopForm(s){
   s=s||{};
+  var canPhone=!s.id||s.approved===false, ph8=digits(s.phone||(S.user&&S.user.phone)||'').slice(-8);
   return '<form id="shopf" novalidate>'+
     '<label for="sn">Nom de la boutique</label><input class="field" id="sn" autocomplete="off" value="'+esc(s.name||'')+'">'+
     '<label for="sc">Catégorie principale</label><select class="field" id="sc">'+CATS.map(function(c){ return '<option'+(c===s.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="sy">Ville</label><select class="field" id="sy">'+CITIES.map(function(c){ return '<option'+(c===(s.city||S.city)?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="sa">Quartier ou repère</label><input class="field" id="sa" autocomplete="off" value="'+esc(s.area||'')+'">'+
+    (canPhone?'<label for="sph">Numéro WhatsApp de la boutique</label><div class="phonebox"><span>+227</span><input class="field" id="sph" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="90 00 00 00" value="'+esc(ph8)+'"></div><p class="note" style="margin-top:4px">Les clients vous écrivent sur ce numéro.</p>':'<p class="meta" style="margin-top:12px">WhatsApp : <b>'+esc(fmtPhone(s.phone))+'</b></p>')+
     '<label for="sb">Présentation (facultatif)</label><textarea class="field" id="sb">'+esc(s.about||'')+'</textarea>'+
     '<div class="err" id="err" role="alert"></div>'+
     '<div style="margin-top:14px"><button class="btn" type="submit">'+(s.id?'Enregistrer':'Créer ma boutique')+'</button></div></form>';
@@ -504,7 +569,9 @@ function bindShopForm(after){
     e.preventDefault();
     var v=function(i){ return $('#'+i).value.trim(); };
     if(!v('sn')||!v('sa')){ $('#err').textContent='Remplissez le nom et le quartier.'; return; }
-    try{ await Store.saveShop({name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb')}); toast('Boutique enregistrée.'); after(); }
+    var patch={name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb')}, sp=$('#sph');
+    if(sp){ var d=digits(sp.value); if(d.indexOf('227')===0&&d.length===11) d=d.slice(3); if(d.length!==8){ $('#err').textContent='Entrez les 8 chiffres du numéro WhatsApp.'; return; } patch.phone='+227'+d; }
+    try{ await Store.saveShop(patch); toast('Boutique enregistrée.'); after(); }
     catch(x){ $('#err').textContent=x.message; }
   };
 }
@@ -514,12 +581,12 @@ async function vSell(my){
   view(loading());
   var s=await Store.getShop(S.user.uid); if(my!==rt) return;
   if(!s){
-    view('<div class="top"><h1>Créer ma boutique</h1></div><p class="meta">Gratuit. Vos clients vous contactent sur WhatsApp au '+esc(fmtPhone(S.user.phone))+'.</p>'+shopForm()+
-      '<p class="note">Votre boutique sera d’abord « Non vérifiée ». Vous pourrez demander le badge Vérifié depuis votre profil.</p>');
+    view('<div class="top"><h1>Créer ma boutique</h1></div><p class="meta">Gratuit. Vos clients vous contactent sur le numéro WhatsApp de la boutique.</p>'+shopForm()+
+      '<p class="note">Si le numéro WhatsApp n’est pas celui de votre connexion, l’équipe doit l’approuver avant que la boutique soit visible (la marche à suivre s’affiche dans votre profil). Vous pourrez ensuite demander le badge Vérifié.</p>');
     bindShopForm(function(){ route(); });
     return;
   }
-  var have=(await Store.listProducts({shopId:s.id})).length; if(my!==rt) return;
+  var have=(await Store.listProducts({shopId:s.id})).filter(function(p){ return !p.sold; }).length; if(my!==rt) return;
   var lim=limitOf(s);
   if(have>=lim){
     view('<div class="top"><h1>Vendre un article</h1></div><div class="box"><h3>Limite atteinte : '+have+' / '+lim+' articles</h3>'+
@@ -527,7 +594,7 @@ async function vSell(my){
       '<p style="margin-top:12px"><a href="#profil">Gérer mes articles</a></p></div>');
     return;
   }
-  view('<div class="top"><h1>Vendre un article</h1></div><p class="meta">Boutique : <b>'+esc(s.name)+'</b> · '+have+' / '+lim+' articles</p>'+
+  view('<div class="top"><h1>Vendre un article</h1></div><p class="meta">Boutique : <b>'+esc(s.name)+'</b> · '+have+' / '+lim+' articles</p>'+(s.approved===false?'<p class="note">Votre boutique n’est pas encore visible : <a href="#profil">terminez l’approbation dans votre profil</a>.</p>':'')+
     '<form id="pf" novalidate>'+
     '<label for="pph">Photo</label><input class="field" id="pph" type="file" accept="image/*">'+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off">'+
@@ -553,18 +620,45 @@ async function vSell(my){
 }
 
 function vLogin(my){
-  var L=S.L;
+  var L=S.L; L.mode=L.mode||'email';
+  function done(u){ S.user=u; L.step=1; var a=S.after||'#profil'; S.after=''; toast('Connecté.'); location.hash=a.replace(/^#/,''); if(location.hash===''||a==='#') route(); }
+  function legal(){ return '<p class="note"><a href="#conditions">Conditions</a> · <a href="#confidentialite">Confidentialité</a></p>'; }
+  function emailView(){
+    view('<div class="top"><h1>Connexion</h1></div><p class="meta">Un compte gratuit avec votre e-mail suffit pour contacter les vendeurs, vendre et signaler un problème.</p>'+
+      '<label for="em">Adresse e-mail</label><input class="field" id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="none" value="'+esc(L.email||'')+'">'+
+      '<label for="pw">Mot de passe (6 caractères minimum)</label><input class="field" id="pw" type="password" autocomplete="current-password">'+
+      '<div class="err" id="err" role="alert"></div>'+
+      '<div class="btns"><button class="btn" id="signin">Se connecter</button><button class="btn ghost" id="signup">Créer un compte</button></div>'+
+      '<p class="note"><a href="#connexion" id="forgot">Mot de passe oublié ?</a></p>'+
+      '<p class="note"><a href="#connexion" id="tophone">Connexion par numéro de téléphone (comptes de test)</a></p>'+legal());
+    function submit(kind){
+      var em=$('#em').value.trim(), pw=$('#pw').value;
+      if(!em||!pw){ $('#err').className='err'; $('#err').textContent='Entrez votre e-mail et votre mot de passe.'; return; }
+      L.email=em; var bs=$$('#signin,#signup'); bs.forEach(function(b){ b.disabled=true; });
+      (kind==='up'?Store.signUpEmail(em,pw):Store.signInEmail(em,pw)).then(done).catch(function(e){ $('#err').className='err'; $('#err').textContent=errMsg(e); bs.forEach(function(b){ b.disabled=false; }); });
+    }
+    $('#signin').onclick=function(){ submit('in'); };
+    $('#signup').onclick=function(){ submit('up'); };
+    $('#forgot').onclick=function(e){
+      e.preventDefault(); var em=$('#em').value.trim(), er=$('#err');
+      if(!em){ er.className='err'; er.textContent='Entrez d’abord votre e-mail ci-dessus.'; return; }
+      Store.resetPassword(em).then(function(){ er.className='msg'; er.textContent='Si un compte existe avec cet e-mail, un message pour changer le mot de passe vient d’être envoyé. Regardez aussi dans les courriers indésirables.'; })
+        .catch(function(x){ er.className='err'; er.textContent=errMsg(x); });
+    };
+    $('#tophone').onclick=function(e){ e.preventDefault(); L.mode='phone'; L.step=1; step1(); };
+  }
   function step1(){
-    view('<div class="top"><h1>Connexion</h1></div><p class="meta">Votre numéro sert à contacter les vendeurs, à vendre et à signaler un problème. Il n’est jamais vendu.</p>'+
+    view('<div class="top"><h1>Connexion par téléphone</h1></div><p class="meta">Réservé aux comptes de test et à l’administrateur.</p>'+
       '<label for="ph">Numéro de téléphone</label><div class="phonebox"><span>+227</span><input class="field" id="ph" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="90 00 00 00" value="'+esc(L.phone)+'"></div>'+
       '<div class="err" id="err" role="alert"></div><div style="margin-top:14px"><button class="btn" id="go" style="width:100%">Recevoir le code</button></div>'+
-      '<p class="note">Seuls les numéros du Niger (+227) sont acceptés. <a href="#conditions">Conditions</a> · <a href="#confidentialite">Confidentialité</a></p>');
+      '<p class="note"><a href="#connexion" id="toemail">Utiliser mon e-mail à la place</a></p>'+legal());
+    $('#toemail').onclick=function(e){ e.preventDefault(); L.mode='email'; emailView(); };
     $('#go').onclick=async function(){
       var d=digits($('#ph').value); if(d.indexOf('227')===0&&d.length===11) d=d.slice(3);
       if(d.length!==8){ $('#err').textContent='Entrez les 8 chiffres de votre numéro.'; return; }
       L.phone=d; this.disabled=true;
       try{ await Store.sendCode('+227'+d); L.step=2; step2(); }
-      catch(e){ $('#err').textContent=e.message||'Envoi impossible. Réessayez.'; this.disabled=false; }
+      catch(e){ $('#err').textContent=errMsg(e); this.disabled=false; }
     };
   }
   function step2(){
@@ -576,12 +670,18 @@ function vLogin(my){
     $('#ok').onclick=async function(){
       var c=digits($('#cd').value); if(c.length!==6){ $('#err').textContent='Le code a 6 chiffres.'; return; }
       this.disabled=true;
-      try{ S.user=await Store.confirmCode(c); L.step=1; var a=S.after||'#profil'; S.after=''; toast('Connecté.'); location.hash=a.replace(/^#/,''); if(location.hash===''||a==='#') route(); }
-      catch(e){ $('#err').textContent=e.message||'Code incorrect.'; this.disabled=false; }
+      try{ done(await Store.confirmCode(c)); }
+      catch(e){ $('#err').textContent=errMsg(e)||'Code incorrect.'; this.disabled=false; }
     };
   }
   if(S.user){ location.hash='profil'; return; }
-  (L.step===2?step2:step1)();
+  if(L.mode==='phone') (L.step===2?step2:step1)(); else emailView();
+}
+
+function approvalBox(s){
+  if(s.approved!==false) return '';
+  return '<div class="tips"><h3>Boutique en attente d’approbation</h3><p style="margin:0 0 8px">Pour qu’elle soit visible, prouvez que le numéro WhatsApp <b>'+esc(fmtPhone(s.phone))+'</b> est bien le vôtre : envoyez le code ci-dessous à l’équipe <b>depuis ce numéro</b>.</p>'+
+    (s.verifyCode?'<div class="big-code">'+esc(s.verifyCode)+'</div><div style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="'+waLink(ADMIN,'Approbation de ma boutique « '+s.name+' » ('+s.city+'). Mon code : '+s.verifyCode)+'">Envoyer le code sur WhatsApp</a></div>':'<button class="btn small" id="askver">Obtenir mon code</button>')+'</div>';
 }
 
 async function vProfile(my){
@@ -595,24 +695,26 @@ async function vProfile(my){
   var s=await Store.getShop(S.user.uid); if(my!==rt) return;
   var prods=s?await Store.listProducts({shopId:s.id}):[]; if(my!==rt) return;
   var favs=(await Promise.all(S.favs.map(function(id){ return Store.getProduct(id).catch(function(){ return null; }); }))).filter(Boolean); if(my!==rt) return;
-  var h='<div class="top"><h1>Profil</h1></div><div class="box"><div class="meta">Connecté avec</div><b>'+esc(fmtPhone(S.user.phone))+'</b></div>';
+  var h='<div class="top"><h1>Profil</h1></div><div class="box"><div class="meta">Connecté avec</div><b>'+esc(S.user.phone?fmtPhone(S.user.phone):(S.user.email||''))+'</b></div>';
   if(s){
     var vstate;
     if(s.verified) vstate='<p class="msg">✓ Votre boutique est vérifiée.</p>';
     else if(s.verifyCode) vstate='<p class="meta">Envoyez ce code sur WhatsApp à l’équipe, avec une photo de vous devant votre boutique tenant un papier avec la date du jour.</p><div class="big-code">'+esc(s.verifyCode)+'</div><div style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="'+waLink(ADMIN,'Mon code : '+s.verifyCode+' — boutique « '+s.name+' » ('+s.city+')')+'">Envoyer sur WhatsApp</a></div>';
     else vstate='<button class="btn small" id="askver">Demander le badge Vérifié</button>';
     h+='<div class="box"><div class="row"><h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
-      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts WhatsApp</div></div>':'<div><div class="stat">—</div><div class="meta">contacts WhatsApp<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div></div>'+
+      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts WhatsApp</div></div>':'<div><div class="stat">—</div><div class="meta">contacts WhatsApp<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div></div>'+
       (isPrem(s)?'<div class="box"><h3>Premium</h3><p class="msg" style="margin:0 0 10px">Actif jusqu’au '+dateFr(s.premiumUntil)+'</p><a class="btn small ghost" href="#premium">Prolonger</a></div>'
         :'<div class="box"><h3>Passer premium</h3><p class="meta" style="margin:0 0 10px">Jusqu’à '+PREM.maxLimit+' articles, badge doré, en tête de liste, « À la une » et statistiques.</p><a class="btn small" href="#premium">Découvrir le premium</a></div>')+
-      (!visible(s)?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
-      '<div class="box"><h3>Badge Vérifié</h3>'+vstate+'</div>'+
-      '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b><div class="meta">'+money(p.price)+'</div></a><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
+      approvalBox(s)+(!visible(s)&&s.approved!==false?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
+      (s.approved===false?'':'<div class="box"><h3>Badge Vérifié</h3>'+vstate+'</div>')+
+      (visible(s)?'<div class="box"><h3>Faire connaître ma boutique</h3><p class="meta" style="margin:0">Envoyez le lien de votre boutique dans vos statuts et à vos contacts WhatsApp.</p>'+shareRow('boutique-'+s.id,'Découvre ma boutique « '+s.name+' » sur '+APP+' :')+'</div>':'')+
+      '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line col"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b>'+(p.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+money(p.price)+'</div></a><div class="row"><a class="btn small ghost" href="#modifier-'+esc(p.id)+'">Modifier</a><button class="btn small ghost" data-sold="'+esc(p.id)+'" data-v="'+(p.sold?'0':'1')+'">'+(p.sold?'Remettre en vente':'Marquer vendu')+'</button><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
       '<div style="margin-top:12px"><a class="btn small" href="#vendre">Ajouter un article</a> <button class="btn small ghost" id="edit">Modifier la boutique</button></div></div><div id="editbox"></div>';
   } else {
     h+='<div class="empty"><h2>Vous n’avez pas encore de boutique</h2><p>Créez-la en 2 minutes et vendez à tout le Niger.</p><a class="btn" href="#vendre">Créer ma boutique</a></div>';
   }
   h+='<div class="box" style="margin-top:14px"><h3>Mes favoris</h3>'+(favs.length?'<div class="grid">'+favs.map(function(p){ return card(p,null); }).join('')+'</div>':'<p class="meta">Appuyez sur « Ajouter aux favoris » sur un article pour le retrouver ici.</p>')+'</div>';
+  h+='<div class="box"><h3>Installer l’application</h3><p class="meta" style="margin:0 0 6px"><b>Sur iPhone</b></p>'+installSteps(true)+'<p class="meta" style="margin:10px 0 6px"><b>Sur Android</b></p>'+installSteps(false)+'</div>';
   if(isAdmin()) h+='<a class="btn" href="#admin" style="width:100%;margin-bottom:12px">Espace administrateur</a>';
   h+='<div><a class="plain" href="#conditions">Conditions d’utilisation</a><a class="plain" href="#confidentialite">Confidentialité</a></div><div style="margin-top:16px"><button class="btn ghost" id="out" style="width:100%">Se déconnecter</button></div>';
   view(h);
@@ -621,6 +723,7 @@ async function vProfile(my){
   $$('[data-del]').forEach(function(b){ b.onclick=async function(){
     if(b.getAttribute('data-sure')!=='1'){ b.setAttribute('data-sure','1'); b.textContent='Confirmer'; return; }
     try{ await Store.deleteProduct(b.getAttribute('data-del')); toast('Article supprimé.'); route(); }catch(e){ toast(e.message); } }; });
+  $$('[data-sold]').forEach(function(b){ b.onclick=async function(){ try{ await Store.updateProduct(b.getAttribute('data-sold'),{sold:b.getAttribute('data-v')==='1'},null); route(); }catch(e){ toast(e.message); } }; });
   var ed=$('#edit'); if(ed) ed.onclick=function(){ $('#editbox').innerHTML='<div class="box"><h3>Modifier la boutique</h3>'+shopForm(s)+'</div>'; bindShopForm(route); };
 }
 
@@ -628,15 +731,15 @@ async function vAdmin(my){
   if(!isAdmin()){ location.hash=''; return; }
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+loading());
   var shops=await Store.getShops(null); if(my!==rt) return;
-  function need(s){ return (s.reportCount>=1)||(s.verifyCode&&!s.verified)||s.status!=='active'; }
-  shops.sort(function(a,b){ return (need(b)?1:0)-(need(a)?1:0)||(isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.reportCount||0)-(a.reportCount||0); });
+  function need(s){ return (s.approved===false)||(s.reportCount>=1)||(s.verifyCode&&!s.verified)||s.status!=='active'; }
+  shops.sort(function(a,b){ return (b.approved===false?1:0)-(a.approved===false?1:0)||(need(b)?1:0)-(need(a)?1:0)||(isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.reportCount||0)-(a.reportCount||0); });
   function row(s){
-    var acts='<button class="btn small" data-a="'+(s.verified?'unver':'ver')+'" data-id="'+esc(s.id)+'">'+(s.verified?'Retirer le badge':'Vérifier')+'</button>'+
+    var acts=(s.approved===false?'<button class="btn small" data-a="appr" data-id="'+esc(s.id)+'">Approuver</button>':'')+'<button class="btn small" data-a="'+(s.verified?'unver':'ver')+'" data-id="'+esc(s.id)+'">'+(s.verified?'Retirer le badge':'Vérifier')+'</button>'+
       (s.status==='active'?'<button class="btn small ghost" data-a="susp" data-id="'+esc(s.id)+'">Suspendre</button><button class="btn small danger" data-a="ban" data-id="'+esc(s.id)+'">Bannir</button>'
         :'<button class="btn small ghost" data-a="rest" data-id="'+esc(s.id)+'">Rétablir</button>')+
       '<button class="btn small ghost" data-a="reps" data-id="'+esc(s.id)+'">Signalements</button>';
     var pacts=PREM.plans.map(function(p){ return '<button class="btn small ghost" data-a="pd'+p.days+'" data-id="'+esc(s.id)+'">Premium +'+esc(p.label)+'</button>'; }).join('')+(isPrem(s)?'<button class="btn small danger" data-a="p0" data-id="'+esc(s.id)+'">Retirer le premium</button>':'');
-    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div>'+
+    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
       '<div class="meta">Contacts : '+(s.contactCount||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
@@ -655,7 +758,7 @@ async function vAdmin(my){
       }
       if(a==='p0'){ await Store.adminUpdateShop(id,{premiumUntil:0}); toast('Premium retiré.'); route(); return; }
       if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
-      var patch={ver:{verified:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
+      var patch={appr:{approved:true,verifyCode:''},ver:{verified:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
       await Store.adminUpdateShop(id,patch); toast('Mis à jour.'); route();
     }catch(x){ toast(x.message); }
   };
@@ -685,6 +788,32 @@ async function vPremium(my){
   draw();
 }
 
+async function vEdit(my,id){
+  if(!S.user){ S.after='#modifier-'+id; location.hash='connexion'; return; }
+  view('<a class="back" href="#profil">← Profil</a>'+loading());
+  var p=await Store.getProduct(id); if(my!==rt) return; if(!p||p.ownerId!==S.user.uid) return notFound();
+  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Modifier l’article</h1>'+
+    '<form id="ef" novalidate><label for="pph">Changer la photo (facultatif)</label><input class="field" id="pph" type="file" accept="image/*">'+
+    '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off" value="'+esc(p.name)+'">'+
+    '<label for="pp">Prix en F CFA</label><input class="field" id="pp" inputmode="numeric" autocomplete="off" value="'+esc(p.price)+'">'+
+    '<label for="pc">Catégorie</label><select class="field" id="pc">'+CATS.map(function(c){ return '<option'+(c===p.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
+    '<label for="pd">Description (facultatif)</label><textarea class="field" id="pd">'+esc(p.desc||'')+'</textarea>'+
+    '<div class="err" id="err" role="alert"></div><div style="margin-top:14px"><button class="btn" id="psub" type="submit">Enregistrer</button></div></form>');
+  $('#ef').onsubmit=async function(e){
+    e.preventDefault();
+    var err=$('#err'), v=function(i){ return $('#'+i).value.trim(); }, f=$('#pph').files[0], price=parseInt(digits(v('pp')),10);
+    if(!v('pn')){ err.textContent='Donnez un nom à l’article.'; return; }
+    if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
+    var b=$('#psub'); b.disabled=true; err.textContent='';
+    try{
+      var patch={name:v('pn'),price:price,cat:v('pc'),desc:v('pd')}, photo=null;
+      if(f){ photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); patch.thumb=await compress(f,360,.6); }
+      await Store.updateProduct(id,patch,photo);
+      toast('Article modifié.'); location.hash='profil';
+    }catch(x){ err.textContent=x.message; b.disabled=false; }
+  };
+}
+
 function vLegal(my,t){
   var draft='<div class="tips"><h3>Texte provisoire</h3><p style="margin:0">À faire relire par une personne qui connaît le droit du Niger avant le lancement.</p></div>';
   var body = t==='conditions'
@@ -707,11 +836,16 @@ function route(){
   else if(h==='premium'){ setTab('me'); run(function(){ return vPremium(my); }); }
   else if(h==='admin'){ setTab('me'); run(function(){ return vAdmin(my); }); }
   else if(h==='conditions'||h==='confidentialite'){ setTab('me'); vLegal(my,h); }
+  else if(h.indexOf('modifier-')===0){ setTab('me'); run(function(){ return vEdit(my,h.slice(9)); }); }
   else if(h.indexOf('article-')===0){ setTab('home'); run(function(){ return vProduct(my,h.slice(8)); }); }
   else if(h.indexOf('boutique-')===0){ setTab('home'); run(function(){ return vShop(my,h.slice(9)); }); }
   else { setTab('home'); run(function(){ return vHome(my); }); }
 }
 window.addEventListener('hashchange',route);
+document.addEventListener('click',function(e){
+  var c=e.target.closest('[data-copy]'); if(!c) return; var u=c.getAttribute('data-copy');
+  try{ navigator.clipboard.writeText(u).then(function(){ toast('Lien copié.'); },function(){ toast('Copie impossible. Lien : '+u); }); }catch(x){ toast('Copie impossible. Lien : '+u); }
+});
 document.addEventListener('click',function(e){ var b=e.target.closest('[data-back]'); if(b&&history.length>1){ e.preventDefault(); history.back(); } });
 
 if(Store.mode==='demo'){ var dm=$('#demo'); dm.hidden=false; dm.textContent='Mode démo : les données restent sur ce téléphone. Code SMS : 123456. Compte administrateur : 90 00 00 00.'; }
