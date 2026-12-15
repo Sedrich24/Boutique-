@@ -86,6 +86,8 @@ a{color:var(--accent)}
 .steps{padding-left:1.2rem;margin:8px 0}
 .steps li{margin-bottom:8px}
 .card.sold{opacity:.55}
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--soft);color:var(--accent);display:inline-grid;place-items:center;font-weight:700;flex:none;overflow:hidden}
+.av.lg{width:68px;height:68px;font-size:1.5rem}
 .line.col{flex-direction:column;align-items:stretch}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px 18px;text-align:center}
 .empty p{margin:6px 0 14px;color:var(--muted)}
@@ -229,6 +231,31 @@ function decodeImage(file){
   _dec={f:file,p:p};
   p.catch(function(){ if(_dec.p===p) _dec={f:null,p:null}; });
   return p;
+}
+function contactBtns(s,msg){
+  var nl=!S.user, off=!!s.waOff, cls=off?'':' ghost';
+  return {
+    wa: off?'':(nl?'<button class="btn nl">WhatsApp</button>':'<a class="btn" id="wa" href="'+waLink(s.phone,msg)+'" target="_blank" rel="noopener">WhatsApp</a>'),
+    call: nl?'<button class="btn nl'+cls+'">Appeler</button>':'<a class="btn'+cls+'" id="call" href="tel:'+esc(s.phone)+'">Appeler</a>',
+    sms: nl?'<button class="btn nl ghost">Message</button>':'<a class="btn ghost" id="sms" href="sms:'+esc(s.phone)+(isIOS()?'&':'?')+'body='+encodeURIComponent(msg)+'">Message</a>'
+  };
+}
+function bindContact(shopId){
+  $$('#wa,#call,#sms').forEach(function(a){ a.addEventListener('click',function(){ Store.contact(shopId).catch(function(){}); }); });
+  $$('.nl').forEach(function(b){ b.onclick=function(){ S.after=location.hash; location.hash='connexion'; }; });
+}
+function avatar(s,cls){
+  return s.logo?'<img class="av '+(cls||'')+'" src="'+esc(s.logo)+'" alt="">':'<span class="av '+(cls||'')+'" aria-hidden="true">'+initial(s.name)+'</span>';
+}
+function squareImage(file,size,q){
+  return decodeImage(file).then(function(img){
+    var iw=img.width||img.naturalWidth, ih=img.height||img.naturalHeight; if(!iw||!ih) throw new Error('Cette photo ne peut pas être lue. Choisissez-en une autre.');
+    var m=Math.min(iw,ih), c=document.createElement('canvas'); c.width=size; c.height=size;
+    c.getContext('2d').drawImage(img,(iw-m)/2,(ih-m)/2,m,m,0,0,size,size);
+    var out=c.toDataURL('image/jpeg',q); if(out.length>28000) out=c.toDataURL('image/jpeg',.5);
+    if(!out||out.length<200||out.length>29000) throw new Error('Cette photo est trop lourde. Choisissez-en une autre.');
+    return out;
+  });
 }
 function compress(file,max,q){
   return decodeImage(file).then(function(img){
@@ -464,7 +491,7 @@ function repTag(s){
 }
 function phCard(p){ return '<div class="ph">'+(p.thumb?'<img src="'+p.thumb+'" alt="" loading="lazy">':'<span>'+initial(p.name)+'</span>')+'</div>'; }
 function card(p,s){ return '<a class="card'+(p.sold?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+money(p.price)+'</span>'+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':'')+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
-function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id)+'"><div><b>'+esc(s.name)+'</b><div class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div></div><div class="row" style="justify-content:flex-end">'+verTag(s)+'</div></a>'; }
+function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id)+'"><div style="display:flex;gap:10px;align-items:center;min-width:0">'+avatar(s)+'<div style="min-width:0"><b>'+esc(s.name)+'</b><div class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div></div></div><div class="row" style="justify-content:flex-end">'+verTag(s)+'</div></a>'; }
 
 async function cityData(city){
   var r=await Promise.all([Store.getShops(city),Store.listProducts({city:city})]);
@@ -523,20 +550,21 @@ async function vProduct(my,id){
   var msg='Bonjour, je suis intéressé(e) par « '+p.name+' » ('+money(p.price)+') vu sur '+APP+'.';
   var wa = own?'<span class="btn" aria-disabled="true" style="opacity:.55">Votre article</span>'
     : p.sold?'<span class="btn" aria-disabled="true" style="opacity:.55">Article vendu</span>'
-    : S.user?'<a class="btn" id="wa" href="'+waLink(s.phone,msg)+'" target="_blank" rel="noopener">WhatsApp</a>'
-    : '<button class="btn" id="needlogin">WhatsApp</button>';
+    : null;
+  var cb=wa===null?contactBtns(s,msg):null;
+  if(cb) wa=cb.wa||cb.call;
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
     '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+money(p.price)+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+
     '<p>'+esc(p.desc||'')+'</p>'+
-    '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></a>'+
+    '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row" style="flex-wrap:nowrap;gap:10px">'+avatar(s)+'<div style="min-width:0"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></div></div></a>'+
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
-    (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit avec votre numéro pour contacter le vendeur.</p>':'')+
+    (cb?(cb.wa?'<div class="btns" style="margin-top:-6px">'+cb.call+cb.sms+'</div>':'<div class="btns" style="margin-top:-6px;grid-template-columns:1fr">'+cb.sms+'</div>'):'')+
+    (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit (Google ou e-mail) pour contacter le vendeur.</p>':'')+
     '<button class="btn ghost small" id="fav">'+(fav?'★ Dans mes favoris':'☆ Ajouter aux favoris')+'</button>'+
     shareRow('article-'+p.id,'Regarde « '+p.name+' » ('+money(p.price)+') sur '+APP+' :')+
     '<div class="tips" style="margin-top:16px"><h3>Pour acheter en sécurité</h3><ul><li>Payez à la livraison ou en main propre.</li><li>N’envoyez jamais d’argent à l’avance à un inconnu.</li><li>Préférez les boutiques avec le badge Vérifié.</li></ul></div>');
-  var w=$('#wa'); if(w) w.addEventListener('click',function(){ Store.contact(p.shopId).catch(function(){}); });
-  var n=$('#needlogin'); if(n) n.onclick=function(){ S.after=location.hash; location.hash='connexion'; };
+  bindContact(p.shopId);
   $('#fav').onclick=function(){ var i=S.favs.indexOf(p.id); if(i>-1) S.favs.splice(i,1); else S.favs.push(p.id); lsSet('bq-favs',S.favs); this.textContent=i>-1?'☆ Ajouter aux favoris':'★ Dans mes favoris'; };
   Store.getPhoto(p.id).then(function(ph){ if(ph&&my===rt){ var h=$('#hero'); if(h) h.innerHTML='<img src="'+ph+'" alt="'+esc(p.name)+'">'; } }).catch(function(){});
 }
@@ -553,20 +581,18 @@ async function vShop(my,id){
   if(mine) rep='';
   else if(!S.user) rep='<p class="note">Connectez-vous et contactez cette boutique pour pouvoir la signaler en cas de problème.</p>';
   else if(st.reported) rep='<p class="note">Vous avez déjà signalé cette boutique. Merci.</p>';
-  else if(!st.contacted) rep='<p class="note">Vous pourrez signaler cette boutique après l’avoir contactée sur WhatsApp.</p>';
+  else if(!st.contacted) rep='<p class="note">Vous pourrez signaler cette boutique après l’avoir contactée (WhatsApp, appel ou message).</p>';
   else rep='<details><summary>Signaler cette boutique</summary><label for="why">Raison</label><select class="field" id="why">'+REASONS.map(function(r){ return '<option>'+esc(r)+'</option>'; }).join('')+'</select><div style="margin-top:12px"><button class="btn small danger" id="report">Envoyer le signalement</button></div><div class="msg" id="rmsg" role="status"></div></details>';
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
-    '<h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+premTag(s)+repTag(s)+'</div>'+
+    '<div class="row" style="flex-wrap:nowrap;gap:14px">'+avatar(s,'lg')+'<div style="min-width:0"><h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+premTag(s)+repTag(s)+'</div></div></div>'+
     '<p class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</p>'+(s.about?'<p>'+esc(s.about)+'</p>':'')+
     (mine?'<div class="box"><b>C’est votre boutique.</b> <a href="#profil">Gérer ma boutique</a></div>'
-      : S.user?'<a class="btn" id="wa" style="width:100%" href="'+waLink(s.phone,'Bonjour, je vous contacte depuis '+APP+'.')+'" target="_blank" rel="noopener">WhatsApp</a>'
-      :'<button class="btn" id="needlogin" style="width:100%">WhatsApp</button>')+
+      : (function(){ var c=contactBtns(s,'Bonjour, je vous contacte depuis '+APP+'.'); return c.wa?'<div class="btns" style="grid-template-columns:1fr;margin-bottom:0">'+c.wa+'</div><div class="btns" style="margin-top:10px">'+c.call+c.sms+'</div>':'<div class="btns">'+c.call+c.sms+'</div>'; })())+
     shareRow('boutique-'+s.id,'Découvre la boutique « '+s.name+' » sur '+APP+' :')+
     '<h2 style="margin:20px 0 10px">Articles ('+prods.length+')</h2>'+
     (prods.length?'<div class="grid">'+prods.map(function(p){ return card(p,s); }).join('')+'</div>':'<div class="empty"><p>Cette boutique n’a pas encore d’articles.</p></div>')+
     '<div class="box" style="margin-top:20px">'+rep+'<p class="note">Un signalement ne prouve pas qu’une boutique est malhonnête : chaque cas est vérifié. L’application met en relation. Le vendeur est responsable de ses articles et de la livraison.</p></div>');
-  var w=$('#wa'); if(w) w.addEventListener('click',function(){ Store.contact(id).catch(function(){}); });
-  var n=$('#needlogin'); if(n) n.onclick=function(){ S.after=location.hash; location.hash='connexion'; };
+  bindContact(id);
   var r=$('#report'); if(r) r.onclick=async function(){
     r.disabled=true;
     try{ await Store.report(id,$('#why').value); $('#rmsg').textContent='Signalement envoyé. Merci.'; }
@@ -578,11 +604,14 @@ function shopForm(s){
   s=s||{};
   var canPhone=!s.id||s.approved===false, ph8=digits(s.phone||(S.user&&S.user.phone)||'').slice(-8);
   return '<form id="shopf" novalidate>'+
+    '<label for="slogo">Photo de profil de la boutique (facultatif)</label><div class="row" style="flex-wrap:nowrap;gap:12px">'+avatar(s,'lg')+'<input class="field" id="slogo" type="file" accept="image/*" style="flex:1;min-width:0"></div>'+
+    (s.logo?'<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="srm"> Retirer la photo</label>':'')+
     '<label for="sn">Nom de la boutique</label><input class="field" id="sn" autocomplete="off" value="'+esc(s.name||'')+'">'+
     '<label for="sc">Catégorie principale</label><select class="field" id="sc">'+CATS.map(function(c){ return '<option'+(c===s.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="sy">Ville</label><select class="field" id="sy">'+CITIES.map(function(c){ return '<option'+(c===(s.city||S.city)?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="sa">Quartier ou repère</label><input class="field" id="sa" autocomplete="off" value="'+esc(s.area||'')+'">'+
-    (canPhone?'<label for="sph">Numéro WhatsApp de la boutique</label><div class="phonebox"><span>+227</span><input class="field" id="sph" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="90 00 00 00" value="'+esc(ph8)+'"></div><p class="note" style="margin-top:4px">Les clients vous écrivent sur ce numéro.</p>':'<p class="meta" style="margin-top:12px">WhatsApp : <b>'+esc(fmtPhone(s.phone))+'</b></p>')+
+    (canPhone?'<label for="sph">Numéro WhatsApp de la boutique</label><div class="phonebox"><span>+227</span><input class="field" id="sph" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="90 00 00 00" value="'+esc(ph8)+'"></div><p class="note" style="margin-top:4px">Les clients vous écrivent, vous appellent ou vous envoient un SMS sur ce numéro.</p>':'<p class="meta" style="margin-top:12px">WhatsApp : <b>'+esc(fmtPhone(s.phone))+'</b></p>')+
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="swo"'+(s.waOff?' checked':'')+'> Je n’ai pas WhatsApp : les clients m’appelleront</label>'+
     '<label for="sb">Présentation (facultatif)</label><textarea class="field" id="sb">'+esc(s.about||'')+'</textarea>'+
     '<div class="err" id="err" role="alert"></div>'+
     '<div style="margin-top:14px"><button class="btn" type="submit">'+(s.id?'Enregistrer':'Créer ma boutique')+'</button></div></form>';
@@ -592,8 +621,11 @@ function bindShopForm(after){
     e.preventDefault();
     var v=function(i){ return $('#'+i).value.trim(); };
     if(!v('sn')||!v('sa')){ $('#err').textContent='Remplissez le nom et le quartier.'; return; }
-    var patch={name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb')}, sp=$('#sph');
+    var patch={name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb'),waOff:$('#swo').checked}, sp=$('#sph');
     if(sp){ var d=digits(sp.value); if(d.indexOf('227')===0&&d.length===11) d=d.slice(3); if(d.length!==8){ $('#err').textContent='Entrez les 8 chiffres du numéro WhatsApp.'; return; } patch.phone='+227'+d; }
+    var lf=$('#slogo').files[0];
+    if(lf){ try{ patch.logo=await squareImage(lf,192,.75); }catch(x){ $('#err').textContent=x.message; return; } }
+    else if($('#srm')&&$('#srm').checked) patch.logo='';
     try{ await Store.saveShop(patch); toast('Boutique enregistrée.'); after(); }
     catch(x){ $('#err').textContent=x.message; }
   };
@@ -726,8 +758,8 @@ async function vProfile(my){
     if(s.verified) vstate='<p class="msg">✓ Votre boutique est vérifiée.</p>';
     else if(s.verifyCode) vstate='<p class="meta">Envoyez ce code sur WhatsApp à l’équipe, avec une photo de vous devant votre boutique tenant un papier avec la date du jour.</p><div class="big-code">'+esc(s.verifyCode)+'</div><div style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="'+waLink(ADMIN,'Mon code : '+s.verifyCode+' — boutique « '+s.name+' » ('+s.city+')')+'">Envoyer sur WhatsApp</a></div>';
     else vstate='<button class="btn small" id="askver">Demander le badge Vérifié</button>';
-    h+='<div class="box"><div class="row"><h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
-      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts WhatsApp</div></div>':'<div><div class="stat">—</div><div class="meta">contacts WhatsApp<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div></div>'+
+    h+='<div class="box"><div class="row">'+avatar(s)+'<h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
+      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts reçus</div></div>':'<div><div class="stat">—</div><div class="meta">contacts reçus<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div></div>'+
       (isPrem(s)?'<div class="box"><h3>Premium</h3><p class="msg" style="margin:0 0 10px">Actif jusqu’au '+dateFr(s.premiumUntil)+'</p><a class="btn small ghost" href="#premium">Prolonger</a></div>'
         :'<div class="box"><h3>Passer premium</h3><p class="meta" style="margin:0 0 10px">Jusqu’à '+PREM.maxLimit+' articles, badge doré, en tête de liste, « À la une » et statistiques.</p><a class="btn small" href="#premium">Découvrir le premium</a></div>')+
       approvalBox(s)+(!visible(s)&&s.approved!==false?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
@@ -763,7 +795,7 @@ async function vAdmin(my){
       (s.status==='active'?'<button class="btn small ghost" data-a="susp" data-id="'+esc(s.id)+'">Suspendre</button><button class="btn small danger" data-a="ban" data-id="'+esc(s.id)+'">Bannir</button>'
         :'<button class="btn small ghost" data-a="rest" data-id="'+esc(s.id)+'">Rétablir</button>');
     var pacts=PREM.plans.map(function(p){ return '<button class="btn small ghost" data-a="pd'+p.days+'" data-id="'+esc(s.id)+'">Premium +'+esc(p.label)+'</button>'; }).join('')+(isPrem(s)?'<button class="btn small danger" data-a="p0" data-id="'+esc(s.id)+'">Retirer le premium</button>':'');
-    return '<div class="box"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+((s.reportCount||0)>0?'<div class="row" id="r-'+esc(s.id)+'" style="margin:6px 0"><span class="meta">Chargement des raisons…</span></div>':'')+
+    return '<div class="box"><div class="row">'+avatar(s)+'<b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+((s.reportCount||0)>0?'<div class="row" id="r-'+esc(s.id)+'" style="margin:6px 0"><span class="meta">Chargement des raisons…</span></div>':'')+
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
       '<div class="meta">Contacts : '+(s.contactCount||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+

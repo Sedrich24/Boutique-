@@ -27,13 +27,15 @@ service cloud.firestore {
         && request.resource.data.contactCount == 0
         && request.resource.data.status == 'active'
         && request.resource.data.cleared == false
-        && !('premiumUntil' in request.resource.data);
+        && !('premiumUntil' in request.resource.data)
+        && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000);
 
       allow update: if isAdmin()
         // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état, ni le premium, ni l'approbation.
         // Le numéro ne peut être corrigé que tant que la boutique n'est pas approuvée.
         || (signedIn() && request.auth.uid == shopId
             && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','premiumUntil','approved'])
+            && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000)
             && (!changed().hasAny(['phone'])
                 || (resource.data.approved == false
                     && request.resource.data.phone is string
