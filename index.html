@@ -213,17 +213,33 @@ function installSteps(ios){
 }
 function isIOS(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent||''); }
 
+var _dec={f:null,p:null};
+function loadImg(src){ return new Promise(function(res,rej){ var i=new Image(); i.onload=function(){ res(i); }; i.onerror=function(){ rej(new Error('img')); }; i.src=src; }); }
+function readDataURL(f){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=function(){ rej(new Error('read')); }; r.readAsDataURL(f); }); }
+function decodeImage(file){
+  if(_dec.f===file) return _dec.p;
+  var p=(async function(){
+    if(!file||!file.size) throw new Error('Le fichier est vide. Si la photo vient du cloud, ouvrez-la d’abord dans la galerie, puis réessayez.');
+    if(window.createImageBitmap){ try{ return await createImageBitmap(file); }catch(e){} }
+    var url=URL.createObjectURL(file);
+    try{ return await loadImg(url); }catch(e){} finally{ URL.revokeObjectURL(url); }
+    try{ return await loadImg(await readDataURL(file)); }catch(e){}
+    throw new Error('Cette photo ne peut pas être lue (format non pris en charge ou fichier trop lourd). Prenez la photo avec l’appareil photo, faites-en une capture d’écran, ou choisissez-en une autre.');
+  })();
+  _dec={f:file,p:p};
+  p.catch(function(){ if(_dec.p===p) _dec={f:null,p:null}; });
+  return p;
+}
 function compress(file,max,q){
-  return new Promise(function(res,rej){
-    var img=new Image(), url=URL.createObjectURL(file);
-    img.onload=function(){
-      var r=Math.min(1,max/Math.max(img.width,img.height));
-      var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*r)); c.height=Math.max(1,Math.round(img.height*r));
-      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
-      res(c.toDataURL('image/jpeg',q));
-    };
-    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('Image illisible. Choisissez une autre photo.')); };
-    img.src=url;
+  return decodeImage(file).then(function(img){
+    var iw=img.width||img.naturalWidth, ih=img.height||img.naturalHeight;
+    if(!iw||!ih) throw new Error('Cette photo ne peut pas être lue. Choisissez-en une autre.');
+    var r=Math.min(1,max/Math.max(iw,ih));
+    var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(iw*r)); c.height=Math.max(1,Math.round(ih*r));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    var out=c.toDataURL('image/jpeg',q);
+    if(!out||out.length<200) throw new Error('Cette photo est trop grande pour ce téléphone. Choisissez-en une plus petite.');
+    return out;
   });
 }
 
@@ -503,6 +519,7 @@ async function vProduct(my,id){
   var p=await Store.getProduct(id); if(my!==rt) return; if(!p) return notFound();
   var s=await Store.getShop(p.shopId); if(my!==rt) return; if(!s) return notFound();
   var own=S.user&&S.user.uid===p.shopId, fav=S.favs.indexOf(p.id)>-1;
+  if(!visible(s)&&!own&&!isAdmin()) return notFound();
   var msg='Bonjour, je suis intéressé(e) par « '+p.name+' » ('+money(p.price)+') vu sur '+APP+'.';
   var wa = own?'<span class="btn" aria-disabled="true" style="opacity:.55">Votre article</span>'
     : p.sold?'<span class="btn" aria-disabled="true" style="opacity:.55">Article vendu</span>'
@@ -617,7 +634,7 @@ async function vSell(my){
     if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
-      var photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6);
+      var photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5);
       var thumb=await compress(f,360,.6);
       var id=await Store.addProduct({name:v('pn'),price:price,cat:v('pc'),desc:v('pd'),city:s.city,thumb:thumb},photo);
       toast('Article publié.'); location.hash='article-'+id;
@@ -772,7 +789,7 @@ async function vAdmin(my){
       }
       if(a==='p0'){ await Store.adminUpdateShop(id,{premiumUntil:0}); toast('Premium retiré.'); route(); return; }
       if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
-      var patch={appr:{approved:true,verifyCode:''},ver:{verified:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
+      var patch={appr:{approved:true,verifyCode:''},ver:{verified:true,approved:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
       await Store.adminUpdateShop(id,patch); toast('Mis à jour.'); route();
     }catch(x){ toast(x.message); }
   };
@@ -821,7 +838,7 @@ async function vEdit(my,id){
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
       var patch={name:v('pn'),price:price,cat:v('pc'),desc:v('pd')}, photo=null;
-      if(f){ photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); patch.thumb=await compress(f,360,.6); }
+      if(f){ photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5); patch.thumb=await compress(f,360,.6); }
       await Store.updateProduct(id,patch,photo);
       toast('Article modifié.'); location.hash='profil';
     }catch(x){ err.textContent=x.message; b.disabled=false; }
