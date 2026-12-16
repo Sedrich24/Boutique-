@@ -131,6 +131,8 @@ nav.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-
 nav.bar a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;text-decoration:none;color:var(--muted);font-size:.72rem;font-weight:600}
 nav.bar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.bar a[aria-current="page"]{color:var(--accent)}
+nav.bar a{position:relative}
+nav.bar .dot{position:absolute;top:0;left:calc(50% + 6px);background:var(--danger);color:#fff;border-radius:999px;font-size:.66rem;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px;font-weight:700}
 nav.bar .pl{background:var(--accent);color:var(--accent-ink);border-radius:14px;width:48px;height:32px;display:grid;place-items:center}
 nav.bar a.plus[aria-current="page"] .pl{outline:2px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
@@ -369,7 +371,10 @@ var Demo=(function(){
       if(d.reports[k]) return Promise.reject(new Error('Vous avez déjà signalé cette boutique.'));
       d.reports[k]={uid:uid(),shopId:shopId,reason:reason,createdAt:Date.now()}; d.shops[shopId].reportCount++; save(d); return Promise.resolve();
     },
-    listReports:function(shopId){ var d=load(); return Promise.resolve(Object.keys(d.reports).map(function(k){return d.reports[k];}).filter(function(r){return r.shopId===shopId;})); }
+    listReports:function(shopId){ var d=load(); return Promise.resolve(Object.keys(d.reports).map(function(k){return d.reports[k];}).filter(function(r){return r.shopId===shopId;})); },
+    newSince:function(since){ var d=load(), f=function(o){ return Object.keys(o).map(function(k){ return o[k]; }).filter(function(x){ return (x.createdAt||0)>since; }); }; return Promise.resolve({shops:f(d.shops),products:f(d.products)}); },
+    logPremium:function(e){ var d=load(); d.premiumLog=d.premiumLog||{}; e.id='pl'+Date.now(); d.premiumLog[e.id]=e; save(d); return Promise.resolve(); },
+    listPremiumLog:function(since){ var d=load(), l=d.premiumLog||{}; return Promise.resolve(Object.keys(l).map(function(k){ return l[k]; }).filter(function(x){ return x.at>=since; })); }
   };
 })();
 
@@ -453,7 +458,10 @@ var Fire=(function(){
       b.update(db.collection('shops').doc(shopId),{reportCount:firebase.firestore.FieldValue.increment(1)});
       return b.commit().catch(function(){ throw new Error('Signalement impossible : vous devez avoir contacté la boutique, et ne l’avoir pas déjà signalée.'); });
     },
-    listReports:function(shopId){ return db.collection('reports').where('shopId','==',shopId).get().then(docs); }
+    listReports:function(shopId){ return db.collection('reports').where('shopId','==',shopId).get().then(docs); },
+    newSince:function(since){ return Promise.all([db.collection('shops').where('createdAt','>',since).get().then(docs),db.collection('products').where('createdAt','>',since).get().then(docs)]).then(function(r){ return {shops:r[0],products:r[1]}; }); },
+    logPremium:function(e){ return db.collection('premiumLog').add(e); },
+    listPremiumLog:function(since){ return db.collection('premiumLog').where('at','>=',since).get().then(docs); }
   };
 })();
 
@@ -772,7 +780,7 @@ async function vProfile(my){
   }
   h+='<div class="box" style="margin-top:14px"><h3>Mes favoris</h3>'+(favs.length?'<div class="grid">'+favs.map(function(p){ return card(p,null); }).join('')+'</div>':'<p class="meta">Appuyez sur « Ajouter aux favoris » sur un article pour le retrouver ici.</p>')+'</div>';
   h+='<div class="box"><h3>Installer l’application</h3><p class="meta" style="margin:0 0 6px"><b>Sur iPhone</b></p>'+installSteps(true)+'<p class="meta" style="margin:10px 0 6px"><b>Sur Android</b></p>'+installSteps(false)+'</div>';
-  if(isAdmin()) h+='<a class="btn" href="#admin" style="width:100%;margin-bottom:12px">Espace administrateur</a>';
+  if(isAdmin()) h+='<a class="btn" href="#admin" style="width:100%;margin-bottom:12px">Espace administrateur'+(AN.count?' ('+AN.count+' nouveauté'+(AN.count>1?'s':'')+')':'')+'</a>';
   h+='<div><a class="plain" href="#conditions">Conditions d’utilisation</a><a class="plain" href="#confidentialite">Confidentialité</a></div><div style="margin-top:16px"><button class="btn ghost" id="out" style="width:100%">Se déconnecter</button></div>';
   view(h);
   $('#out').onclick=async function(){ await Store.signOut(); S.user=null; toast('Déconnecté.'); route(); };
@@ -801,7 +809,17 @@ async function vAdmin(my){
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
       '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div></div>';
   }
-  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1><p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
+  var ms=new Date(); ms=new Date(ms.getFullYear(),ms.getMonth(),1).getTime();
+  var plog=null; try{ plog=await Store.listPremiumLog(ms); }catch(e){} if(my!==rt) return;
+  var seen={}, rev=0; (plog||[]).forEach(function(x){ seen[x.shopId]=1; rev+=x.price||0; });
+  var monthName=new Date().toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  var pstats='<div class="box" id="pstats"><h3>Premium · '+esc(monthName)+'</h3><div class="row" style="gap:24px"><div><div class="stat">'+shops.filter(isPrem).length+'</div><div class="meta">premium actifs</div></div><div><div class="stat">'+(plog?Object.keys(seen).length:'—')+'</div><div class="meta">activés ce mois</div></div><div><div class="stat">'+(plog?money(rev):'—')+'</div><div class="meta">encaissé ce mois</div></div></div><p class="note">« Ce mois » compte les activations faites avec les boutons « Premium + » depuis cette mise à jour.</p></div>';
+  var its=Object.keys(AN.items).map(function(k){ return AN.items[k]; }).sort(function(a,b){ return b.at-a.at; }).slice(0,20);
+  var news=its.length?'<div class="box"><h3>Nouveautés depuis votre dernière visite</h3>'+its.map(function(i){ return i.t==='shop'?'<div class="line"><a href="#boutique-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvelle boutique : <b>'+esc(i.name)+'</b> · '+esc(i.city||'')+'</a></div>':'<div class="line"><a href="#article-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvel article : <b>'+esc(i.name)+'</b></a></div>'; }).join('')+'</div>':'';
+  var alerts=('Notification' in window)?(Notification.permission==='default'?'<div class="box"><h3>Alertes sur ce téléphone</h3><p class="meta" style="margin:0 0 10px">Reçois une alerte quand une boutique ou un article est ajouté. Elles arrivent quand l’application est ouverte ou en arrière-plan, pas quand elle est complètement fermée.</p><button class="btn small" id="alertson">Activer les alertes</button></div>':(Notification.permission==='granted'?'<p class="note">Alertes activées sur ce téléphone.</p>':'')):'';
+  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+pstats+news+alerts+'<p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
+  var al=$('#alertson'); if(al) al.onclick=function(){ try{ Notification.requestPermission().then(function(r){ toast(r==='granted'?'Alertes activées.':'Alertes refusées.'); route(); }); }catch(e){} };
+  markNewsSeen();
   shops.forEach(function(s){
     if((s.reportCount||0)<1) return;
     Store.listReports(s.id).then(function(rs){
@@ -820,7 +838,7 @@ async function vAdmin(my){
         return;
       }
       if(a==='p0'){ await Store.adminUpdateShop(id,{premiumUntil:0}); toast('Premium retiré.'); route(); return; }
-      if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
+      if(a.indexOf('pd')===0){ var days=parseInt(a.slice(2),10); var until=Math.max(Date.now(),sh.premiumUntil||0)+days*864e5; await Store.adminUpdateShop(id,{premiumUntil:until}); var pl=PREM.plans.filter(function(x){ return x.days===days; })[0]||{}; try{ await Store.logPremium({shopId:id,shopName:sh.name||'',days:days,price:pl.price||0,at:Date.now()}); }catch(e){} toast('Premium actif jusqu’au '+dateFr(until)+'.'); route(); return; }
       var patch={appr:{approved:true,verifyCode:''},ver:{verified:true,approved:true,verifyCode:''},unver:{verified:false},susp:{status:'suspended'},ban:{status:'banned'},rest:{status:'active',cleared:true}}[a];
       await Store.adminUpdateShop(id,patch); toast('Mis à jour.'); route();
     }catch(x){ toast(x.message); }
@@ -890,6 +908,7 @@ function setTab(t){ $$('nav.bar a').forEach(function(a){ if(a.getAttribute('data
 function route(){
   var h=location.hash.replace('#',''), my=++rt;
   window.scrollTo(0,0);
+  if(isAdmin()) pollAdmin();
   var run=function(f){ Promise.resolve().then(f).catch(function(e){ if(my===rt) failed(e); }); };
   if(h===''||h==='accueil'){ setTab('home'); run(function(){ return vHome(my); }); }
   else if(h==='recherche'){ setTab('search'); run(function(){ return vSearch(my); }); }
@@ -913,6 +932,38 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-bac
 
 if(Store.mode==='demo'){ var dm=$('#demo'); dm.hidden=false; dm.textContent='Mode démo : les données restent sur ce téléphone. Code SMS : 123456. Compte administrateur : 90 00 00 00.'; }
 view(loading());
+/* ---------- nouveautés pour l'administrateur ---------- */
+var AN={since:0,items:{},count:0};
+function newsBadge(){
+  var a=$('nav.bar a[data-tab="me"]'); if(!a) return;
+  var o=a.querySelector('.dot'); if(o) o.remove();
+  if(AN.count>0){ var s=document.createElement('span'); s.className='dot'; s.textContent=AN.count>9?'9+':String(AN.count); a.appendChild(s); }
+}
+function notifyAdmin(title,body){
+  try{
+    if(!('Notification' in window)||Notification.permission!=='granted') return;
+    var o={body:body,icon:'icon-192.png',tag:'bq-admin'};
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){ navigator.serviceWorker.getRegistration().then(function(reg){ if(reg&&reg.showNotification) reg.showNotification(title,o); else new Notification(title,o); }).catch(function(){}); }
+    else new Notification(title,o);
+  }catch(e){}
+}
+async function pollAdmin(){
+  if(!isAdmin()||document.hidden) return;
+  if(!AN.since){ AN.since=lsGet('bq-admin-seen',0); if(!AN.since){ AN.since=Date.now(); lsSet('bq-admin-seen',AN.since); } }
+  var r; try{ r=await Store.newSince(AN.since); }catch(e){ return; }
+  var fresh=[], me=S.user.uid;
+  r.shops.forEach(function(s){ var k='s'+s.id; if(s.ownerId===me||AN.items[k]) return; AN.items[k]={t:'shop',id:s.id,name:s.name,city:s.city,at:s.createdAt||0}; fresh.push(AN.items[k]); });
+  r.products.forEach(function(p){ var k='p'+p.id; if(p.ownerId===me||AN.items[k]) return; AN.items[k]={t:'product',id:p.id,name:p.name,shopId:p.shopId,at:p.createdAt||0}; fresh.push(AN.items[k]); });
+  AN.count=Object.keys(AN.items).length; newsBadge();
+  if(fresh.length){
+    var f=fresh[0], txt=fresh.length>1?fresh.length+' nouveautés (boutiques ou articles)':(f.t==='shop'?'Nouvelle boutique : '+f.name:'Nouvel article : '+f.name);
+    toast(txt); notifyAdmin(APP,txt);
+  }
+}
+function markNewsSeen(){ AN.since=Date.now(); lsSet('bq-admin-seen',AN.since); AN.items={}; AN.count=0; newsBadge(); }
+setInterval(pollAdmin,120000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) pollAdmin(); });
+
 Store.init().then(function(){ S.user=Store.user(); route(); }).catch(failed);
 if('serviceWorker' in navigator && /^https?:/.test(location.protocol)){ try{ navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){} }
 })();

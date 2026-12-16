@@ -92,6 +92,11 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
 
+    // Journal des activations premium : réservé à l'administrateur.
+    match /premiumLog/{id} {
+      allow read, create, delete: if isAdmin();
+    }
+
     // Photos en grand format (chargées seulement sur la fiche d'un article).
     // Seul le propriétaire d'une photo peut la remplacer.
     match /photos/{pid} {
