@@ -89,6 +89,9 @@ service cloud.firestore {
         && request.resource.data.shopId == resource.data.shopId
         && request.resource.data.price is number && request.resource.data.price > 0
         && request.resource.data.thumb.size() < 60000;
+      // Compteur de vues : n'importe qui peut ajouter exactement 1 au champ views, rien d'autre.
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
+        && request.resource.data.views == resource.data.get('views', 0) + 1;
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
     }
 

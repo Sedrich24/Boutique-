@@ -45,3 +45,16 @@ AVANT LE LANCEMENT PUBLIC
 - Fais relire les pages "Conditions" et "Confidentialité" (textes provisoires) par une personne qui connaît le droit du Niger.
 - Vérifie les limites gratuites de Firebase (SMS, lectures par jour) : si l'application grandit, le palier gratuit ne suffira plus.
 - Plus tard : publication sur Google Play (25 euros, une seule fois) avec le même code.
+
+
+PREMIUM
+-------
+- Les prix, durées, limites d'articles et le numéro Amana se changent dans firebase-config.js (bloc "premium").
+- Pour activer un vendeur : Profil > Espace administrateur > bouton "Premium +1 mois / +3 mois / +12 mois" sur sa boutique, après avoir vu son paiement Amana.
+- IMPORTANT : après une mise à jour qui touche le premium, recopie le contenu de firestore.rules dans Firebase > Firestore > Règles > Publier. Sans ça, n'importe quel vendeur pourrait se donner le premium.
+
+CONNEXION PAR E-MAIL
+--------------------
+- Dans Firebase : Authentification > Méthode de connexion > Ajouter un fournisseur > E-mail/Mot de passe > activer le premier interrupteur (pas "lien par e-mail") > Enregistrer.
+- Une boutique créée avec un e-mail reste invisible tant que l'administrateur ne l'a pas approuvée (Espace administrateur > Approuver). Le vendeur envoie son code par WhatsApp depuis le numéro de la boutique : compare le numéro qui t'écrit et le code affiché.
+- Après chaque mise à jour des règles : recopier firestore.rules dans Firebase > Firestore > Règles > Publier.
