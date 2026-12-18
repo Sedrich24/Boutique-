@@ -130,7 +130,7 @@ textarea.field{min-height:84px;resize:vertical}
 .legal p,.legal li{font-size:.95rem}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:500;z-index:20;max-width:90%;text-align:center}
 nav.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:10;
-  display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+  display:grid;grid-template-columns:repeat(5,1fr);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
 nav.bar a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;text-decoration:none;color:var(--muted);font-size:.72rem;font-weight:600}
 nav.bar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.bar a[aria-current="page"]{color:var(--accent)}
@@ -151,6 +151,7 @@ nav.bar a.plus[aria-current="page"] .pl{outline:2px solid var(--accent);outline-
   <a href="#" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Accueil</a>
   <a href="#recherche" data-tab="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Rechercher</a>
   <a href="#vendre" data-tab="sell" class="plus"><span class="pl"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Vendre</a>
+  <a href="#promotions" data-tab="promo"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg>Promos</a>
   <a href="#profil" data-tab="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profil</a>
 </nav>
 
@@ -175,6 +176,8 @@ function prefTop(){ var o=prefGet(); return Object.keys(o).filter(function(k){ r
 function promoPct(p){ return (p.oldPrice>p.price&&p.price>0&&!p.sold)?Math.round((1-p.price/p.oldPrice)*100):0; }
 function priceHtml(p){ return money(p.price)+(promoPct(p)?'<s class="old">'+money(p.oldPrice)+'</s>':''); }
 function promoTag(p){ var x=promoPct(p); return x?'<span class="tag promo" style="justify-self:start">−'+x+' %</span>':''; }
+function cartGet(){ var a=lsGet('bq-cart',[]); return Array.isArray(a)?a:[]; }
+function cartSet(a){ lsSet('bq-cart',a); }
 function seenGet(){ var a=lsGet('bq-seen',[]); return Array.isArray(a)?a:[]; }
 function countView(p,own){ if(own) return; var a=seenGet(); if(a.indexOf(p.id)>-1) return; a.push(p.id); if(a.length>400) a=a.slice(-400); lsSet('bq-seen',a); try{ Store.viewProduct(p.id).catch(function(){}); }catch(e){} }
 function followGet(){ var a=lsGet('bq-follow',[]); return Array.isArray(a)?a:[]; }
@@ -544,13 +547,22 @@ async function vHome(my){
     $('#out').innerHTML = list.length
       ? (feat.length?'<h2 class="une-h">★ À la une</h2><div class="une">'+feat.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         (fitems.length?'<h2 class="une-h">♥ Boutiques que vous suivez</h2><div class="une fol">'+fitems.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
-        (promos.length?'<h2 class="une-h">Promotions</h2><div class="une fol">'+promos.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
+        (promos.length?'<h2 class="une-h">Promotions <a href="#promotions" style="font-size:.8rem;font-weight:600;margin-left:6px">Tout voir</a></h2><div class="une fol">'+promos.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p>'+(usePref?'<p class="note" style="margin:-6px 0 10px">Classés selon vos goûts : '+esc(prefTop().slice(0,2).join(', '))+'. <a href="#" id="prefreset">Effacer</a></p>':'')+(rest.length?'<div class="grid">'+rest.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')
       : '<div class="empty"><h2>Aucun article ici pour l’instant</h2><p>Soyez le premier vendeur de '+esc(S.city)+' : vos articles seront en tête de liste.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
   }
   fill();
   $('#out').addEventListener('click',function(e){ if(e.target.id==='prefreset'){ e.preventDefault(); lsSet('bq-pref',{}); fill(); } });
   $('#chips').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; S.cat=b.getAttribute('data-cat'); if(S.cat!=='Tout') prefAdd(S.cat,1); $$('.chipb').forEach(function(c){ c.setAttribute('aria-pressed',String(c===b)); }); fill(); };
+}
+
+async function vPromos(my){
+  view('<div class="top"><h1>Promotions</h1>'+citySel()+'</div><div id="out">'+loading()+'</div>');
+  bindCity();
+  var d=await cityData(S.city); if(my!==rt) return;
+  var list=d.prods.filter(function(p){ return promoPct(p)>0; }).sort(function(a,b){ return promoPct(b)-promoPct(a); });
+  $('#out').innerHTML=list.length?'<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' en réduction à '+esc(S.city)+'</p><div class="grid">'+list.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>'
+    :'<div class="empty"><h2>Aucune promotion pour l’instant</h2><p>Les articles en réduction de '+esc(S.city)+' apparaîtront ici.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
 }
 
 async function vSearch(my){
@@ -591,10 +603,15 @@ async function vProduct(my,id){
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
     (cb?(cb.wa?'<div class="btns" style="margin-top:-6px">'+cb.call+cb.sms+'</div>':'<div class="btns" style="margin-top:-6px;grid-template-columns:1fr">'+cb.sms+'</div>'):'')+
     (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit (Google ou e-mail) pour contacter le vendeur.</p>':'')+
+    (!own&&!p.sold?'<button class="btn small" id="cart" style="margin-right:8px">'+(cartGet().indexOf(p.id)>-1?'✓ Dans mon panier':'Ajouter au panier')+'</button>':'')+
     '<button class="btn ghost small" id="fav">'+(fav?'★ Dans mes favoris':'☆ Ajouter aux favoris')+'</button>'+
     shareRow('article-'+p.id,'Regarde « '+p.name+' » ('+money(p.price)+') sur '+APP+' :')+
     '<div class="tips" style="margin-top:16px"><h3>Pour acheter en sécurité</h3><ul><li>Payez à la livraison ou en main propre.</li><li>N’envoyez jamais d’argent à l’avance à un inconnu.</li><li>Préférez les boutiques avec le badge Vérifié.</li></ul></div>');
   bindContact(p.shopId); countView(p,own); prefAdd(p.cat,1); $$('#wa,#call,#sms').forEach(function(a){ a.addEventListener('click',function(){ prefAdd(p.cat,3); }); });
+  var cb2=$('#cart'); if(cb2) cb2.onclick=function(){
+    if(!S.user){ S.after=location.hash; toast('Créez un compte gratuit pour utiliser le panier.'); location.hash='connexion'; return; }
+    var a=cartGet(), i=a.indexOf(p.id); if(i>-1){ a.splice(i,1); cartSet(a); this.textContent='Ajouter au panier'; toast('Retiré du panier.'); } else { a.push(p.id); cartSet(a); this.textContent='✓ Dans mon panier'; toast('Ajouté au panier. Retrouvez-le dans Profil.'); }
+  };
   $('#fav').onclick=function(){ var i=S.favs.indexOf(p.id); if(i>-1) S.favs.splice(i,1); else S.favs.push(p.id); lsSet('bq-favs',S.favs); this.textContent=i>-1?'☆ Ajouter aux favoris':'★ Dans mes favoris'; };
   Store.getPhoto(p.id).then(function(ph){ if(ph&&my===rt){ var h=$('#hero'); if(h) h.innerHTML='<img src="'+ph+'" alt="'+esc(p.name)+'">'; } }).catch(function(){});
 }
@@ -786,6 +803,7 @@ async function vProfile(my){
   var s=await Store.getShop(S.user.uid); if(my!==rt) return;
   var prods=s?await Store.listProducts({shopId:s.id}):[]; if(my!==rt) return;
   var fshops=(await Promise.all(followGet().map(function(id){ return Store.getShop(id).catch(function(){ return null; }); }))).filter(function(x){ return x&&visible(x); });
+  var cartP=(await Promise.all(cartGet().map(function(id){ return Store.getProduct(id).catch(function(){ return null; }); }))).filter(Boolean); if(my!==rt) return;
   var favs=(await Promise.all(S.favs.map(function(id){ return Store.getProduct(id).catch(function(){ return null; }); }))).filter(Boolean); if(my!==rt) return;
   var h='<div class="top"><h1>Profil</h1></div><div class="box"><div class="meta">Connecté avec</div><b>'+esc(S.user.phone?fmtPhone(S.user.phone):(S.user.email||''))+'</b></div>';
   var totalViews=0, topP=null; prods.forEach(function(p){ totalViews+=p.views||0; if((p.views||0)>0&&(!topP||p.views>topP.views)) topP=p; });
@@ -796,6 +814,7 @@ async function vProfile(my){
     else vstate='<button class="btn small" id="askver">Demander le badge Vérifié</button>';
     h+='<div class="box"><div class="row">'+avatar(s)+'<h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
       '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts reçus</div></div>':'<div><div class="stat">—</div><div class="meta">contacts reçus<br>réservé au premium</div></div>')+(isPrem(s)?'<div><div class="stat">'+totalViews+'</div><div class="meta">vues des articles</div></div>':'<div><div class="stat">—</div><div class="meta">vues<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div>'+(isPrem(s)&&topP?'<p class="meta" style="margin:12px 0 0">Article le plus regardé : <b>'+esc(topP.name)+'</b> ('+topP.views+' vue'+(topP.views>1?'s':'')+')</p>':'')+'</div>'+
+      '<div class="box" id="sales"></div>'+
       (isPrem(s)?'<div class="box"><h3>Premium</h3><p class="msg" style="margin:0 0 10px">Actif jusqu’au '+dateFr(s.premiumUntil)+'</p><a class="btn small ghost" href="#premium">Prolonger</a></div>'
         :'<div class="box"><h3>Passer premium</h3><p class="meta" style="margin:0 0 10px">Jusqu’à '+PREM.maxLimit+' articles, badge doré, en tête de liste, « À la une » et statistiques.</p><a class="btn small" href="#premium">Découvrir le premium</a></div>')+
       approvalBox(s)+(!visible(s)&&s.approved!==false?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
@@ -804,8 +823,10 @@ async function vProfile(my){
       '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line col"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b>'+(p.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+money(p.price)+(isPrem(s)?' · '+(p.views||0)+' vue'+((p.views||0)>1?'s':''):'')+'</div></a><div class="row"><a class="btn small ghost" href="#modifier-'+esc(p.id)+'">Modifier</a><button class="btn small ghost" data-sold="'+esc(p.id)+'" data-v="'+(p.sold?'0':'1')+'">'+(p.sold?'Remettre en vente':'Marquer vendu')+'</button><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
       '<div style="margin-top:12px"><a class="btn small" href="#vendre">Ajouter un article</a> <button class="btn small ghost" id="edit">Modifier la boutique</button></div></div><div id="editbox"></div>';
   } else {
-    h+='<div class="empty"><h2>Vous n’avez pas encore de boutique</h2><p>Créez-la en 2 minutes et vendez à tout le Niger.</p><a class="btn" href="#vendre">Créer ma boutique</a></div>';
+    h+='<div class="empty"><h2>Devenez vendeur</h2><p>Créez votre boutique gratuitement en 2 minutes et vendez à tout le Niger.</p><a class="btn" href="#vendre">Devenir vendeur</a></div>';
   }
+  var ctot=0; cartP.forEach(function(x){ if(!x.sold) ctot+=x.price; });
+  h+='<div class="box" style="margin-top:14px"><h3>Mon panier</h3>'+(cartP.length?'<div class="list">'+cartP.map(function(x){ return '<div class="line"><a href="#article-'+esc(x.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(x.name)+'</b>'+(x.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+priceHtml(x)+'</div></a><button class="btn small ghost" data-cartrm="'+esc(x.id)+'">Retirer</button></div>'; }).join('')+'</div><p style="margin:10px 0 0"><b>Total : '+money(ctot)+'</b></p><p class="note">Ouvrez chaque article pour contacter le vendeur. Le paiement et la livraison se font directement avec lui.</p>':'<p class="meta">Sur un article, appuyez sur « Ajouter au panier » pour garder ce que vous voulez acheter.</p>')+'</div>';
   h+='<div class="box" style="margin-top:14px"><h3>Mes favoris</h3>'+(favs.length?'<div class="grid">'+favs.map(function(p){ return card(p,null); }).join('')+'</div>':'<p class="meta">Appuyez sur « Ajouter aux favoris » sur un article pour le retrouver ici.</p>')+'</div>';
   h+='<div class="box"><h3>Boutiques que je suis</h3>'+(fshops.length?'<div class="list">'+fshops.map(shopRow).join('')+'</div>':'<p class="meta">Sur la page d’une boutique, appuyez sur « Suivre cette boutique » : ses nouveaux articles apparaîtront en haut de l’Accueil.</p>')+'</div>';
   h+='<div class="box"><h3>Installer l’application</h3><p class="meta" style="margin:0 0 6px"><b>Sur iPhone</b></p>'+installSteps(true)+'<p class="meta" style="margin:10px 0 6px"><b>Sur Android</b></p>'+installSteps(false)+'</div>';
@@ -817,7 +838,23 @@ async function vProfile(my){
   $$('[data-del]').forEach(function(b){ b.onclick=async function(){
     if(b.getAttribute('data-sure')!=='1'){ b.setAttribute('data-sure','1'); b.textContent='Confirmer'; return; }
     try{ await Store.deleteProduct(b.getAttribute('data-del')); toast('Article supprimé.'); route(); }catch(e){ toast(e.message); } }; });
-  $$('[data-sold]').forEach(function(b){ b.onclick=async function(){ try{ await Store.updateProduct(b.getAttribute('data-sold'),{sold:b.getAttribute('data-v')==='1'},null); route(); }catch(e){ toast(e.message); } }; });
+  $$('[data-sold]').forEach(function(b){ b.onclick=async function(){ try{ await Store.updateProduct(b.getAttribute('data-sold'),{sold:b.getAttribute('data-v')==='1',soldAt:b.getAttribute('data-v')==='1'?Date.now():0},null); route(); }catch(e){ toast(e.message); } }; });
+  $$('[data-cartrm]').forEach(function(b){ b.onclick=function(){ cartSet(cartGet().filter(function(i){ return i!==b.getAttribute('data-cartrm'); })); route(); }; });
+  var sb=$('#sales'); if(sb&&s){
+    var per=lsGet('bq-sper','7');
+    var draw=function(){
+      var now=Date.now(), d0=new Date(); d0.setHours(0,0,0,0);
+      var start=per==='1'?d0.getTime():now-(per==='30'?30:7)*864e5;
+      var sold=prods.filter(function(x){ return x.sold&&(x.soldAt||0)>=start; }), sum=0, best=null;
+      sold.forEach(function(x){ sum+=x.price; if(!best||x.price>best.price) best=x; });
+      var lab={'1':'Aujourd’hui','7':'7 jours','30':'30 jours'};
+      sb.innerHTML='<h3>Mes ventes</h3><div class="chips" id="sper" style="margin-bottom:10px">'+['1','7','30'].map(function(k){ return '<button class="chipb" data-per="'+k+'" aria-pressed="'+(k===per)+'">'+lab[k]+'</button>'; }).join('')+'</div>'+
+        (sold.length?'<div class="row" style="gap:24px"><div><div class="stat">'+sold.length+'</div><div class="meta">vendu'+(sold.length>1?'s':'')+'</div></div><div><div class="stat">'+money(sum)+'</div><div class="meta">ventes</div></div></div><p style="margin:12px 0 0">Meilleure vente : <a href="#article-'+esc(best.id)+'"><b>'+esc(best.name)+'</b></a> ('+money(best.price)+')</p>'
+          :'<p class="meta" style="margin:0">Aucune vente sur cette période. Quand vous vendez un article, appuyez sur « Marquer vendu » dans « Mes articles » : il sera compté ici.</p>');
+      $('#sper').onclick=function(e){ var b=e.target.closest('button[data-per]'); if(!b) return; per=b.getAttribute('data-per'); lsSet('bq-sper',per); draw(); };
+    };
+    draw();
+  }
   var ed=$('#edit'); if(ed) ed.onclick=function(){ $('#editbox').innerHTML='<div class="box"><h3>Modifier la boutique</h3>'+shopForm(s)+'</div>'; bindShopForm(route); };
 }
 
@@ -944,6 +981,7 @@ function route(){
   var run=function(f){ Promise.resolve().then(f).catch(function(e){ if(my===rt) failed(e); }); };
   if(h===''||h==='accueil'){ setTab('home'); run(function(){ return vHome(my); }); }
   else if(h==='recherche'){ setTab('search'); run(function(){ return vSearch(my); }); }
+  else if(h==='promotions'){ setTab('promo'); run(function(){ return vPromos(my); }); }
   else if(h==='vendre'){ setTab('sell'); run(function(){ return vSell(my); }); }
   else if(h==='profil'){ setTab('me'); run(function(){ return vProfile(my); }); }
   else if(h==='connexion'){ setTab('me'); vLogin(my); }
