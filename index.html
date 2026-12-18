@@ -65,6 +65,8 @@ a{color:var(--accent)}
 .tag.no{background:var(--warn-bg);color:var(--warn-ink)}
 .tag.blue{background:var(--blue-bg);color:var(--blue-ink)}
 .tag.yellow{background:var(--warn-bg);color:var(--warn-ink)}
+.tag.promo{background:var(--danger);color:#fff}
+.old{font-weight:400;font-size:.85em;opacity:.65;margin-left:4px}
 .tag.orange{background:var(--orange-bg);color:var(--orange-ink)}
 .tag.red{background:var(--danger);color:#fff}
 .vb{width:1.2em;height:1.2em;flex:none;vertical-align:-.2em;margin-left:.2em}
@@ -170,6 +172,9 @@ var PREM = {
 function prefGet(){ var o=lsGet('bq-pref',{}); return (o&&typeof o==='object')?o:{}; }
 function prefAdd(cat,n){ if(!cat) return; var o=prefGet(); o[cat]=(o[cat]||0)+n; lsSet('bq-pref',o); }
 function prefTop(){ var o=prefGet(); return Object.keys(o).filter(function(k){ return o[k]>0; }).sort(function(a,b){ return o[b]-o[a]; }); }
+function promoPct(p){ return (p.oldPrice>p.price&&p.price>0&&!p.sold)?Math.round((1-p.price/p.oldPrice)*100):0; }
+function priceHtml(p){ return money(p.price)+(promoPct(p)?'<s class="old">'+money(p.oldPrice)+'</s>':''); }
+function promoTag(p){ var x=promoPct(p); return x?'<span class="tag promo" style="justify-self:start">−'+x+' %</span>':''; }
 function seenGet(){ var a=lsGet('bq-seen',[]); return Array.isArray(a)?a:[]; }
 function countView(p,own){ if(own) return; var a=seenGet(); if(a.indexOf(p.id)>-1) return; a.push(p.id); if(a.length>400) a=a.slice(-400); lsSet('bq-seen',a); try{ Store.viewProduct(p.id).catch(function(){}); }catch(e){} }
 function followGet(){ var a=lsGet('bq-follow',[]); return Array.isArray(a)?a:[]; }
@@ -507,7 +512,7 @@ function repTag(s){
   return '<span class="tag orange">'+n+' signalements</span>';
 }
 function phCard(p){ return '<div class="ph">'+(p.thumb?'<img src="'+p.thumb+'" alt="" loading="lazy">':'<span>'+initial(p.name)+'</span>')+'</div>'; }
-function card(p,s){ return '<a class="card'+(p.sold?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+money(p.price)+'</span>'+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':'')+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
+function card(p,s){ return '<a class="card'+(p.sold?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+priceHtml(p)+'</span>'+promoTag(p)+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':'')+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
 function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id)+'"><div style="display:flex;gap:10px;align-items:center;min-width:0">'+avatar(s)+'<div style="min-width:0"><b>'+esc(s.name)+'</b><div class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div></div></div><div class="row" style="justify-content:flex-end">'+verTag(s)+'</div></a>'; }
 
 async function cityData(city){
@@ -534,10 +539,12 @@ async function vHome(my){
     list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!p.sold&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
     var fol=followGet(), fitems=[];
     if(fol.length) list.forEach(function(p){ if(fol.indexOf(p.shopId)>-1&&!p.sold&&feat.indexOf(p)<0&&fitems.length<8) fitems.push(p); });
-    var rest=list.filter(function(p){ return feat.indexOf(p)<0&&fitems.indexOf(p)<0; });
+    var promos=list.filter(function(p){ return promoPct(p)>0&&feat.indexOf(p)<0&&fitems.indexOf(p)<0; }).sort(function(a,b){ return promoPct(b)-promoPct(a); }).slice(0,8);
+    var rest=list.filter(function(p){ return feat.indexOf(p)<0&&fitems.indexOf(p)<0&&promos.indexOf(p)<0; });
     $('#out').innerHTML = list.length
       ? (feat.length?'<h2 class="une-h">★ À la une</h2><div class="une">'+feat.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         (fitems.length?'<h2 class="une-h">♥ Boutiques que vous suivez</h2><div class="une fol">'+fitems.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
+        (promos.length?'<h2 class="une-h">Promotions</h2><div class="une fol">'+promos.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p>'+(usePref?'<p class="note" style="margin:-6px 0 10px">Classés selon vos goûts : '+esc(prefTop().slice(0,2).join(', '))+'. <a href="#" id="prefreset">Effacer</a></p>':'')+(rest.length?'<div class="grid">'+rest.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')
       : '<div class="empty"><h2>Aucun article ici pour l’instant</h2><p>Soyez le premier vendeur de '+esc(S.city)+' : vos articles seront en tête de liste.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
   }
@@ -578,7 +585,7 @@ async function vProduct(my,id){
   if(cb) wa=cb.wa||cb.call;
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
-    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+money(p.price)+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+
+    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+priceHtml(p)+(promoPct(p)?' '+promoTag(p):'')+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+
     '<p>'+esc(p.desc||'')+'</p>'+
     '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row" style="flex-wrap:nowrap;gap:10px">'+avatar(s)+'<div style="min-width:0"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></div></div></a>'+
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
@@ -679,6 +686,7 @@ async function vSell(my){
     '<label for="pph">Photo</label><input class="field" id="pph" type="file" accept="image/*">'+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off">'+
     '<label for="pp">Prix en F CFA</label><input class="field" id="pp" inputmode="numeric" autocomplete="off">'+
+    '<label for="po">Ancien prix, s’il y a une réduction (facultatif)</label><input class="field" id="po" inputmode="numeric" autocomplete="off" placeholder="Ex. 10 000">'+
     '<label for="pc">Catégorie</label><select class="field" id="pc">'+CATS.map(function(c){ return '<option'+(c===s.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="pd">Description (facultatif)</label><textarea class="field" id="pd"></textarea>'+
     '<div class="err" id="err" role="alert"></div>'+
@@ -689,11 +697,12 @@ async function vSell(my){
     if(!f){ err.textContent='Ajoutez une photo de l’article.'; return; }
     if(!v('pn')){ err.textContent='Donnez un nom à l’article.'; return; }
     if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
+    var old=parseInt(digits(v('po')),10)||0; if(old&&old<=price){ err.textContent='L’ancien prix doit être plus grand que le nouveau prix.'; return; }
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
       var photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5);
       var thumb=await compress(f,360,.6);
-      var id=await Store.addProduct({name:v('pn'),price:price,cat:v('pc'),desc:v('pd'),city:s.city,thumb:thumb},photo);
+      var np={name:v('pn'),price:price,cat:v('pc'),desc:v('pd'),city:s.city,thumb:thumb}; if(old) np.oldPrice=old; var id=await Store.addProduct(np,photo);
       toast('Article publié.'); location.hash='article-'+id;
     }catch(x){ err.textContent=x.message; b.disabled=false; }
   };
@@ -816,6 +825,7 @@ async function vAdmin(my){
   if(!isAdmin()){ location.hash=''; return; }
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+loading());
   var shops=await Store.getShops(null); if(my!==rt) return;
+  var vw={}; try{ (await Store.listProducts({})).forEach(function(x){ vw[x.shopId]=(vw[x.shopId]||0)+(x.views||0); }); }catch(e){} if(my!==rt) return;
   function need(s){ return (s.approved===false)||(s.reportCount>=1)||(s.verifyCode&&!s.verified)||s.status!=='active'; }
   shops.sort(function(a,b){ return (b.approved===false?1:0)-(a.approved===false?1:0)||(need(b)?1:0)-(need(a)?1:0)||(isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.reportCount||0)-(a.reportCount||0); });
   function row(s){
@@ -825,7 +835,7 @@ async function vAdmin(my){
     var pacts=PREM.plans.map(function(p){ return '<button class="btn small ghost" data-a="pd'+p.days+'" data-id="'+esc(s.id)+'">Premium +'+esc(p.label)+'</button>'; }).join('')+(isPrem(s)?'<button class="btn small danger" data-a="p0" data-id="'+esc(s.id)+'">Retirer le premium</button>':'');
     return '<div class="box"><div class="row">'+avatar(s)+'<b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+(s.approved===false?'<span class="tag no">En attente</span>':'')+repTag(s)+'</div>'+((s.reportCount||0)>0?'<div class="row" id="r-'+esc(s.id)+'" style="margin:6px 0"><span class="meta">Chargement des raisons…</span></div>':'')+
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
-      '<div class="meta">Contacts : '+(s.contactCount||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
+      '<div class="meta">Contacts : '+(s.contactCount||0)+' · Vues : '+(vw[s.id]||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
       '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div></div>';
   }
@@ -897,6 +907,7 @@ async function vEdit(my,id){
     '<form id="ef" novalidate><label for="pph">Changer la photo (facultatif)</label><input class="field" id="pph" type="file" accept="image/*">'+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off" value="'+esc(p.name)+'">'+
     '<label for="pp">Prix en F CFA</label><input class="field" id="pp" inputmode="numeric" autocomplete="off" value="'+esc(p.price)+'">'+
+    '<label for="po">Ancien prix, s’il y a une réduction (facultatif)</label><input class="field" id="po" inputmode="numeric" autocomplete="off" placeholder="Laissez vide s’il n’y a pas de réduction" value="'+esc(p.oldPrice>p.price?p.oldPrice:'')+'">'+
     '<label for="pc">Catégorie</label><select class="field" id="pc">'+CATS.map(function(c){ return '<option'+(c===p.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="pd">Description (facultatif)</label><textarea class="field" id="pd">'+esc(p.desc||'')+'</textarea>'+
     '<div class="err" id="err" role="alert"></div><div style="margin-top:14px"><button class="btn" id="psub" type="submit">Enregistrer</button></div></form>');
@@ -905,9 +916,10 @@ async function vEdit(my,id){
     var err=$('#err'), v=function(i){ return $('#'+i).value.trim(); }, f=$('#pph').files[0], price=parseInt(digits(v('pp')),10);
     if(!v('pn')){ err.textContent='Donnez un nom à l’article.'; return; }
     if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
+    var old=parseInt(digits(v('po')),10)||0; if(old&&old<=price){ err.textContent='L’ancien prix doit être plus grand que le nouveau prix.'; return; }
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
-      var patch={name:v('pn'),price:price,cat:v('pc'),desc:v('pd')}, photo=null;
+      var patch={name:v('pn'),price:price,oldPrice:old,cat:v('pc'),desc:v('pd')}, photo=null;
       if(f){ photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5); patch.thumb=await compress(f,360,.6); }
       await Store.updateProduct(id,patch,photo);
       toast('Article modifié.'); location.hash='profil';
