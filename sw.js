@@ -1,4 +1,4 @@
-var CACHE = 'bq-v3';
+var CACHE = 'bq-v4';
 var FILES = ['./', 'index.html', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

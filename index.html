@@ -102,8 +102,22 @@ a{color:var(--accent)}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
 @media (max-width:360px){.btns{grid-template-columns:1fr}}
 .back{display:inline-block;margin:18px 0 8px;font-weight:500;text-decoration:none}
+.stars{color:var(--vgold);letter-spacing:1px}
+.starb{background:none;border:0;font-size:1.9rem;line-height:1;color:var(--muted);padding:2px 4px}
+.starb.on{color:var(--vgold)}
+.banner{aspect-ratio:3/1;max-width:100%;border-radius:14px;overflow:hidden;background:var(--soft);margin:4px 0 0}
+.banner img{width:100%;height:100%;object-fit:cover;display:block}
+.shophead{display:flex;flex-wrap:nowrap;gap:14px;margin-top:-30px;padding:0 10px;align-items:flex-start}
+.shophead .av{border:3px solid var(--bg);background:var(--surface)}
+.shophead>div{min-width:0;padding-top:34px}
 .hero{aspect-ratio:1/1;max-width:100%;border-radius:14px;overflow:hidden;background:var(--soft);display:grid;place-items:center;margin:4px 0 14px}
 .hero img{width:100%;height:100%;object-fit:cover;display:block}
+.gal{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.gal img{flex:0 0 100%;scroll-snap-align:center}
+.hero .galn{position:absolute;right:10px;bottom:10px;background:#000a;color:#fff;font-family:inherit;font-size:.78rem;font-weight:600;padding:2px 9px;border-radius:999px}
+.galb{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:1.4rem;line-height:1}
+.galb.l{left:8px}.galb.r{right:8px}
 .hero span{font-family:var(--font-display);font-size:5rem;font-weight:700;color:var(--accent)}
 .big{font-size:1.6rem;margin:0 0 2px}
 .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
@@ -173,14 +187,34 @@ var PREM = {
 function prefGet(){ var o=lsGet('bq-pref',{}); return (o&&typeof o==='object')?o:{}; }
 function prefAdd(cat,n){ if(!cat) return; var o=prefGet(); o[cat]=(o[cat]||0)+n; lsSet('bq-pref',o); }
 function prefTop(){ var o=prefGet(); return Object.keys(o).filter(function(k){ return o[k]>0; }).sort(function(a,b){ return o[b]-o[a]; }); }
-function promoPct(p){ return (p.oldPrice>p.price&&p.price>0&&!p.sold)?Math.round((1-p.price/p.oldPrice)*100):0; }
+function gone(p){ return !!p.sold||p.qty===0; }
+function promoPct(p){ return (p.oldPrice>p.price&&p.price>0&&!gone(p))?Math.round((1-p.price/p.oldPrice)*100):0; }
 function priceHtml(p){ return money(p.price)+(promoPct(p)?'<s class="old">'+money(p.oldPrice)+'</s>':''); }
 function promoTag(p){ var x=promoPct(p); return x?'<span class="tag promo" style="justify-self:start">−'+x+' %</span>':''; }
 function cartGet(){ var a=lsGet('bq-cart',[]); return Array.isArray(a)?a:[]; }
 function cartSet(a){ lsSet('bq-cart',a); }
+function shopCol(s){ return /^#[0-9a-fA-F]{6}$/.test(s.color||'')?s.color:''; }
+function folLabel(n){ return n+' abonné'+(n>1?'s':''); }
+function stockHtml(p){
+  if(p.sold||p.qty==null) return '';
+  if(p.qty===0) return '<p style="margin:6px 0 0"><span class="tag no">Épuisé</span></p>';
+  return '<p class="meta" style="margin:6px 0 0"><span class="tag" style="background:var(--soft)">'+(p.qty<=3?'Plus que '+p.qty+' en stock':'En stock : '+p.qty)+'</span></p>';
+}
+function qtyVal(s){ s=digits(s); return s===''?null:Math.min(99999,parseInt(s,10)); }
+async function extraPhotos(files){
+  var out=[]; for(var i=0;i<files.length&&i<2;i++){ var x=await compress(files[i],700,.6); if(x.length>200000) x=await compress(files[i],520,.5); out.push(x); }
+  return out;
+}
+function reportsOn(){ return (S.cfg||{}).reportsOn!==false; }
+async function loadCfg(force){ if(!force&&Date.now()-(S.cfgAt||0)<60000) return; try{ S.cfg=(await Store.getConfig())||{}; S.cfgAt=Date.now(); }catch(e){} }
+function whoAmI(){ var u=S.user||{}; if(u.phone) return 'Client ··'+u.phone.slice(-2); if(u.email) return u.email.split('@')[0].slice(0,3)+'…'; return 'Client'; }
+function starsStr(n){ n=Math.max(0,Math.min(5,Math.round(n))); return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(0,5-n); }
+function ratingLine(p){ if(!(p.ratingCount>0)) return ''; var a=p.ratingSum/p.ratingCount; return '<p class="meta" style="margin:6px 0 0"><span class="stars">'+starsStr(a)+'</span> <b>'+a.toFixed(1).replace('.',',')+'</b> ('+p.ratingCount+' avis)</p>'; }
+function ordTag(st){ var m={pending:['En attente','yellow'],confirmed:['Confirmée','blue'],delivered:['Livrée',''],refused:['Refusée','red'],cancelled:['Annulée','no']}, x=m[st]||[st,'']; return '<span class="tag '+x[1]+'">'+x[0]+'</span>'; }
 function seenGet(){ var a=lsGet('bq-seen',[]); return Array.isArray(a)?a:[]; }
 function countView(p,own){ if(own) return; var a=seenGet(); if(a.indexOf(p.id)>-1) return; a.push(p.id); if(a.length>400) a=a.slice(-400); lsSet('bq-seen',a); try{ Store.viewProduct(p.id).catch(function(){}); }catch(e){} }
-function followGet(){ var a=lsGet('bq-follow',[]); return Array.isArray(a)?a:[]; }
+function followGet(){ return S.follows||[]; }
+async function loadFollows(){ if(S.user){ try{ S.follows=await Store.listFollows(); }catch(e){} } else S.follows=[]; }
 var CATS = ['Vêtements','Nourriture','Beauté','Électronique','Maison','Services','Autre'];
 var CITIES = ['Niamey','Maradi','Zinder','Agadez','Tahoua','Dosso','Tillabéri','Diffa'];
 var REASONS = ['Arnaque ou article non reçu','Faux prix ou fausses photos','Vendeur impoli ou menaçant','Autre'];
@@ -274,6 +308,17 @@ function squareImage(file,size,q){
     return out;
   });
 }
+function coverImage(file,w,h,q){
+  return decodeImage(file).then(function(img){
+    var iw=img.width||img.naturalWidth, ih=img.height||img.naturalHeight; if(!iw||!ih) throw new Error('Cette photo ne peut pas être lue. Choisissez-en une autre.');
+    var r=w/h, cw=iw, ch=iw/r; if(ch>ih){ ch=ih; cw=ih*r; }
+    var c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(img,(iw-cw)/2,(ih-ch)/2,cw,ch,0,0,w,h);
+    var out=c.toDataURL('image/jpeg',q); if(out.length>90000) out=c.toDataURL('image/jpeg',.5);
+    if(!out||out.length<200||out.length>120000) throw new Error('Cette bannière est trop lourde. Choisissez-en une autre.');
+    return out;
+  });
+}
 function compress(file,max,q){
   return decodeImage(file).then(function(img){
     var iw=img.width||img.naturalWidth, ih=img.height||img.naturalHeight;
@@ -354,7 +399,7 @@ var Demo=(function(){
     saveShop:function(patch){
       var d=load(), id=uid(), s=d.shops[id];
       if(!s){ var ph=patch.phone||cur.phone, ap=!!cur.phone&&ph===cur.phone;
-        s={id:id,ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()}; }
+        s={id:id,ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,followerCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()}; }
       Object.keys(patch).forEach(function(k){ s[k]=patch[k]; });
       d.shops[id]=s; save(d); return Promise.resolve(s);
     },
@@ -365,15 +410,17 @@ var Demo=(function(){
     },
     getProduct:function(id){ return Promise.resolve(load().products[id]||null); },
     getPhoto:function(id){ return Promise.resolve(load().photos[id]||null); },
-    addProduct:function(p,photo){
+    addProduct:function(p,photo,extras){
       var d=load(), id='p'+Date.now(); p.id=id; p.ownerId=uid(); p.shopId=uid(); p.createdAt=Date.now();
-      d.products[id]=p; d.photos[id]=photo; save(d); return Promise.resolve(id);
+      d.products[id]=p; d.photos[id]=photo; (extras||[]).forEach(function(x,i){ d.photos[id+'_'+(i+2)]=x; }); save(d); return Promise.resolve(id);
     },
-    updateProduct:function(id,patch,photo){
+    updateProduct:function(id,patch,photo,extras){
       var d=load(), p=d.products[id]; if(!p||p.ownerId!==uid()) return Promise.reject(new Error('Article introuvable.'));
-      Object.keys(patch).forEach(function(k){ p[k]=patch[k]; }); if(photo) d.photos[id]=photo; save(d); return Promise.resolve();
+      Object.keys(patch).forEach(function(k){ p[k]=patch[k]; }); if(photo) d.photos[id]=photo;
+      if(extras){ delete d.photos[id+'_2']; delete d.photos[id+'_3']; extras.forEach(function(x,i){ d.photos[id+'_'+(i+2)]=x; }); }
+      save(d); return Promise.resolve();
     },
-    deleteProduct:function(id){ var d=load(); delete d.products[id]; delete d.photos[id]; save(d); return Promise.resolve(); },
+    deleteProduct:function(id){ var d=load(); delete d.products[id]; delete d.photos[id]; delete d.photos[id+'_2']; delete d.photos[id+'_3']; save(d); return Promise.resolve(); },
     viewProduct:function(id){ var d=load(), p=d.products[id]; if(p&&p.ownerId!==(cur?cur.uid:null)){ p.views=(p.views||0)+1; save(d); } return Promise.resolve(); },
     contactState:function(shopId){ var d=load(), k=uid()+'_'+shopId; return Promise.resolve({contacted:!!d.contacts[k],reported:!!d.reports[k]}); },
     contact:function(shopId){
@@ -381,14 +428,35 @@ var Demo=(function(){
       if(!d.contacts[k]&&d.shops[shopId]&&shopId!==uid()){ d.contacts[k]={uid:uid(),shopId:shopId,createdAt:Date.now()}; d.shops[shopId].contactCount++; save(d); }
       return Promise.resolve();
     },
-    report:function(shopId,reason){
+    report:function(shopId,reason,details){
       var d=load(), k=uid()+'_'+shopId;
       if(!d.contacts[k]) return Promise.reject(new Error('Vous pouvez signaler une boutique après l’avoir contactée.'));
       if(d.reports[k]) return Promise.reject(new Error('Vous avez déjà signalé cette boutique.'));
-      d.reports[k]={uid:uid(),shopId:shopId,reason:reason,createdAt:Date.now()}; d.shops[shopId].reportCount++; save(d); return Promise.resolve();
+      d.reports[k]={uid:uid(),shopId:shopId,reason:reason,details:details||'',createdAt:Date.now()}; d.shops[shopId].reportCount++; save(d); return Promise.resolve();
     },
     listReports:function(shopId){ var d=load(); return Promise.resolve(Object.keys(d.reports).map(function(k){return d.reports[k];}).filter(function(r){return r.shopId===shopId;})); },
     newSince:function(since){ var d=load(), f=function(o){ return Object.keys(o).map(function(k){ return o[k]; }).filter(function(x){ return (x.createdAt||0)>since; }); }; return Promise.resolve({shops:f(d.shops),products:f(d.products)}); },
+    getBanner:function(id){ return Promise.resolve((load().banners||{})[id]||null); },
+    setBanner:function(data){ var d=load(); d.banners=d.banners||{}; if(data) d.banners[uid()]=data; else delete d.banners[uid()]; save(d); return Promise.resolve(); },
+    follow:function(shopId){ var d=load(), k=uid()+'_'+shopId; d.follows=d.follows||{}; if(!d.follows[k]&&d.shops[shopId]&&shopId!==uid()){ d.follows[k]={uid:uid(),shopId:shopId,createdAt:Date.now()}; d.shops[shopId].followerCount=(d.shops[shopId].followerCount||0)+1; save(d); } return Promise.resolve(); },
+    unfollow:function(shopId){ var d=load(), k=uid()+'_'+shopId; d.follows=d.follows||{}; if(d.follows[k]){ delete d.follows[k]; var s=d.shops[shopId]; if(s&&(s.followerCount||0)>0) s.followerCount--; save(d); } return Promise.resolve(); },
+    listFollows:function(){ var d=load(), me=cur?cur.uid:null, f=d.follows||{}; return Promise.resolve(Object.keys(f).map(function(k){ return f[k]; }).filter(function(x){ return x.uid===me; }).map(function(x){ return x.shopId; })); },
+    getPhotos:function(id,n){ var d=load(), o=[]; for(var i=2;i<=n;i++){ if(d.photos[id+'_'+i]) o.push(d.photos[id+'_'+i]); } return Promise.resolve(o); },
+    listReviews:function(pid){ var d=load(), r=d.reviews||{}; return Promise.resolve(Object.keys(r).map(function(k){ return r[k]; }).filter(function(x){ return x.pid===pid; }).sort(function(a,b){ return b.createdAt-a.createdAt; })); },
+    addReview:function(p,stars,text,who){
+      var d=load(), k=uid()+'_'+p.id; d.reviews=d.reviews||{};
+      if(!d.contacts[uid()+'_'+p.shopId]) return Promise.reject(new Error('Contactez le vendeur avant de donner votre avis.'));
+      if(d.reviews[k]) return Promise.reject(new Error('Vous avez déjà donné votre avis sur cet article.'));
+      d.reviews[k]={id:k,pid:p.id,shopId:p.shopId,uid:uid(),who:who,stars:stars,text:text,createdAt:Date.now()};
+      var q=d.products[p.id]; q.ratingSum=(q.ratingSum||0)+stars; q.ratingCount=(q.ratingCount||0)+1; save(d); return Promise.resolve();
+    },
+    deleteReview:function(r){ var d=load(); if(d.reviews&&d.reviews[r.id]){ delete d.reviews[r.id]; var q=d.products[r.pid]; if(q){ q.ratingSum=Math.max(0,(q.ratingSum||0)-r.stars); q.ratingCount=Math.max(0,(q.ratingCount||0)-1); } save(d); } return Promise.resolve(); },
+    addOrder:function(p,who){ var d=load(), id='o'+Date.now(); d.orders=d.orders||{}; d.orders[id]={id:id,buyerId:uid(),buyerWho:who,shopId:p.shopId,pid:p.id,name:p.name,price:p.price,status:'pending',createdAt:Date.now(),updatedAt:Date.now()}; save(d); return Promise.resolve(id); },
+    listMyOrders:function(){ var d=load(), o=d.orders||{}, me=uid(); return Promise.resolve(Object.keys(o).map(function(k){ return o[k]; }).filter(function(x){ return x.buyerId===me; }).sort(function(a,b){ return b.createdAt-a.createdAt; })); },
+    listShopOrders:function(){ var d=load(), o=d.orders||{}, me=uid(); return Promise.resolve(Object.keys(o).map(function(k){ return o[k]; }).filter(function(x){ return x.shopId===me; }).sort(function(a,b){ return b.createdAt-a.createdAt; })); },
+    setOrderStatus:function(id,status){ var d=load(), o=(d.orders||{})[id]; if(!o) return Promise.reject(new Error('Commande introuvable.')); o.status=status; o.updatedAt=Date.now(); save(d); return Promise.resolve(); },
+    getConfig:function(){ return Promise.resolve(load().config||{}); },
+    setConfig:function(patch){ var d=load(); d.config=d.config||{}; Object.keys(patch).forEach(function(k){ d.config[k]=patch[k]; }); save(d); return Promise.resolve(); },
     logPremium:function(e){ var d=load(); d.premiumLog=d.premiumLog||{}; e.id='pl'+Date.now(); d.premiumLog[e.id]=e; save(d); return Promise.resolve(); },
     listPremiumLog:function(since){ var d=load(), l=d.premiumLog||{}; return Promise.resolve(Object.keys(l).map(function(k){ return l[k]; }).filter(function(x){ return x.at>=since; })); }
   };
@@ -432,7 +500,7 @@ var Fire=(function(){
       return ref.get().then(function(d){
         if(d.exists) return ref.update(patch);
         var ph=patch.phone||cur.phone, ap=!!cur.phone&&ph===cur.phone;
-        var s={ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()};
+        var s={ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,followerCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()};
         Object.keys(patch).forEach(function(k){ s[k]=patch[k]; });
         return ref.set(s);
       }).then(function(){ return Fire.getShop(id); });
@@ -445,17 +513,19 @@ var Fire=(function(){
     },
     getProduct:function(id){ return db.collection('products').doc(id).get().then(function(d){ if(!d.exists) return null; var o=d.data(); o.id=d.id; return o; }); },
     getPhoto:function(id){ return db.collection('photos').doc(id).get().then(function(d){ return d.exists?d.data().data:null; }); },
-    addProduct:function(p,photo){
+    addProduct:function(p,photo,extras){
       var ref=db.collection('products').doc(), b=db.batch(); p.ownerId=uid(); p.shopId=uid(); p.createdAt=Date.now();
       b.set(ref,p); b.set(db.collection('photos').doc(ref.id),{ownerId:uid(),data:photo});
+      (extras||[]).forEach(function(x,i){ b.set(db.collection('photos').doc(ref.id+'_'+(i+2)),{ownerId:uid(),data:x}); });
       return b.commit().then(function(){ return ref.id; });
     },
-    updateProduct:function(id,patch,photo){
+    updateProduct:function(id,patch,photo,extras,had){
       var b=db.batch(); b.update(db.collection('products').doc(id),patch);
       if(photo) b.set(db.collection('photos').doc(id),{ownerId:uid(),data:photo});
+      if(extras){ for(var i=0;i<2;i++){ var r=db.collection('photos').doc(id+'_'+(i+2)); if(extras[i]) b.set(r,{ownerId:uid(),data:extras[i]}); else if(i+2<=(had||1)) b.delete(r); } }
       return b.commit();
     },
-    deleteProduct:function(id){ var b=db.batch(); b.delete(db.collection('products').doc(id)); b.delete(db.collection('photos').doc(id)); return b.commit(); },
+    deleteProduct:function(id,n){ var b=db.batch(); b.delete(db.collection('products').doc(id)); b.delete(db.collection('photos').doc(id)); for(var i=2;i<=(n||1);i++) b.delete(db.collection('photos').doc(id+'_'+i)); return b.commit(); },
     viewProduct:function(id){ return db.collection('products').doc(id).update({views:firebase.firestore.FieldValue.increment(1)}); },
     contactState:function(shopId){
       var k=uid()+'_'+shopId;
@@ -469,14 +539,40 @@ var Fire=(function(){
         b.update(db.collection('shops').doc(shopId),{contactCount:firebase.firestore.FieldValue.increment(1)}); return b.commit();
       });
     },
-    report:function(shopId,reason){
+    report:function(shopId,reason,details){
       var k=uid()+'_'+shopId, b=db.batch();
-      b.set(db.collection('reports').doc(k),{uid:uid(),shopId:shopId,reason:reason,createdAt:Date.now()});
+      b.set(db.collection('reports').doc(k),{uid:uid(),shopId:shopId,reason:reason,details:details||'',createdAt:Date.now()});
       b.update(db.collection('shops').doc(shopId),{reportCount:firebase.firestore.FieldValue.increment(1)});
       return b.commit().catch(function(){ throw new Error('Signalement impossible : vous devez avoir contacté la boutique, et ne l’avoir pas déjà signalée.'); });
     },
     listReports:function(shopId){ return db.collection('reports').where('shopId','==',shopId).get().then(docs); },
     newSince:function(since){ return Promise.all([db.collection('shops').where('createdAt','>',since).get().then(docs),db.collection('products').where('createdAt','>',since).get().then(docs)]).then(function(r){ return {shops:r[0],products:r[1]}; }); },
+    getBanner:function(id){ return db.collection('banners').doc(id).get().then(function(d){ return d.exists?d.data().data:null; }); },
+    setBanner:function(data){ var ref=db.collection('banners').doc(uid()); return data?ref.set({ownerId:uid(),data:data}):ref.delete(); },
+    follow:function(shopId){
+      var k=uid()+'_'+shopId, ref=db.collection('follows').doc(k);
+      return ref.get().then(function(d){ if(d.exists) return; var b=db.batch(); b.set(ref,{uid:uid(),shopId:shopId,createdAt:Date.now()}); b.update(db.collection('shops').doc(shopId),{followerCount:firebase.firestore.FieldValue.increment(1)}); return b.commit(); });
+    },
+    unfollow:function(shopId){
+      var k=uid()+'_'+shopId, ref=db.collection('follows').doc(k);
+      return ref.get().then(function(d){ if(!d.exists) return; var b=db.batch(); b.delete(ref); b.update(db.collection('shops').doc(shopId),{followerCount:firebase.firestore.FieldValue.increment(-1)}); return b.commit(); });
+    },
+    listFollows:function(){ return db.collection('follows').where('uid','==',uid()).get().then(function(s){ return s.docs.map(function(d){ return d.data().shopId; }); }); },
+    getPhotos:function(id,n){ var a=[]; for(var i=2;i<=n;i++) a.push(db.collection('photos').doc(id+'_'+i).get()); return Promise.all(a).then(function(r){ return r.filter(function(d){ return d.exists; }).map(function(d){ return d.data().data; }); }); },
+    listReviews:function(pid){ return db.collection('reviews').where('pid','==',pid).get().then(docs).then(function(l){ return l.sort(function(a,b){ return b.createdAt-a.createdAt; }); }); },
+    addReview:function(p,stars,text,who){
+      var k=uid()+'_'+p.id, b=db.batch(), inc=firebase.firestore.FieldValue.increment;
+      b.set(db.collection('reviews').doc(k),{pid:p.id,shopId:p.shopId,uid:uid(),who:who,stars:stars,text:text,createdAt:Date.now()});
+      b.update(db.collection('products').doc(p.id),{ratingSum:inc(stars),ratingCount:inc(1)});
+      return b.commit().catch(function(){ throw new Error('Avis impossible : contactez d’abord le vendeur, et un seul avis par article.'); });
+    },
+    deleteReview:function(r){ var b=db.batch(), inc=firebase.firestore.FieldValue.increment; b.delete(db.collection('reviews').doc(r.id)); b.update(db.collection('products').doc(r.pid),{ratingSum:inc(-r.stars),ratingCount:inc(-1)}); return b.commit(); },
+    addOrder:function(p,who){ var ref=db.collection('orders').doc(); return ref.set({buyerId:uid(),buyerWho:who,shopId:p.shopId,pid:p.id,name:p.name,price:p.price,status:'pending',createdAt:Date.now(),updatedAt:Date.now()}).then(function(){ return ref.id; }).catch(function(){ throw new Error('Commande impossible pour le moment.'); }); },
+    listMyOrders:function(){ return db.collection('orders').where('buyerId','==',uid()).get().then(docs).then(function(l){ return l.sort(function(a,b){ return b.createdAt-a.createdAt; }); }); },
+    listShopOrders:function(){ return db.collection('orders').where('shopId','==',uid()).get().then(docs).then(function(l){ return l.sort(function(a,b){ return b.createdAt-a.createdAt; }); }); },
+    setOrderStatus:function(id,status){ return db.collection('orders').doc(id).update({status:status,updatedAt:Date.now()}); },
+    getConfig:function(){ return db.collection('config').doc('app').get().then(function(d){ return d.exists?d.data():{}; }); },
+    setConfig:function(patch){ return db.collection('config').doc('app').set(patch,{merge:true}); },
     logPremium:function(e){ return db.collection('premiumLog').add(e); },
     listPremiumLog:function(since){ return db.collection('premiumLog').where('at','>=',since).get().then(docs); }
   };
@@ -485,7 +581,7 @@ var Fire=(function(){
 var Store = FBCFG ? Fire : Demo;
 
 /* ---------- état et affichage ---------- */
-var S = {city:lsGet('bq-city','Niamey'),cat:'Tout',q:'',user:null,after:'',favs:lsGet('bq-favs',[]),L:{step:1,phone:'',mode:'email',email:''}};
+var S = {city:lsGet('bq-city','Niamey'),cat:'Tout',q:'',user:null,after:'',favs:lsGet('bq-favs',[]),follows:[],cfg:{},L:{step:1,phone:'',mode:'email',email:''}};
 if(CITIES.indexOf(S.city)<0) S.city='Niamey';
 var app=$('#app'), rt=0;
 function isAdmin(){ return !!(S.user&&S.user.phone===ADMIN); }
@@ -515,15 +611,15 @@ function repTag(s){
   return '<span class="tag orange">'+n+' signalements</span>';
 }
 function phCard(p){ return '<div class="ph">'+(p.thumb?'<img src="'+p.thumb+'" alt="" loading="lazy">':'<span>'+initial(p.name)+'</span>')+'</div>'; }
-function card(p,s){ return '<a class="card'+(p.sold?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+priceHtml(p)+'</span>'+promoTag(p)+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':'')+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
+function card(p,s){ return '<a class="card'+(gone(p)?' sold':'')+'" href="#article-'+esc(p.id)+'">'+phCard(p)+'<div class="ct"><b>'+esc(p.name)+'</b><span class="price">'+priceHtml(p)+'</span>'+promoTag(p)+(p.ratingCount>0?'<span class="meta"><span class="stars">★</span> '+(p.ratingSum/p.ratingCount).toFixed(1).replace('.',',')+' ('+p.ratingCount+')</span>':'')+(p.sold?'<span class="tag no" style="justify-self:start">Vendu</span>':(p.qty===0?'<span class="tag no" style="justify-self:start">Épuisé</span>':''))+'<span class="meta">'+esc(s?s.name:'')+(s&&s.area?' · '+esc(s.area):'')+'</span></div></a>'; }
 function shopRow(s){ return '<a class="line shoplink" href="#boutique-'+esc(s.id)+'"><div style="display:flex;gap:10px;align-items:center;min-width:0">'+avatar(s)+'<div style="min-width:0"><b>'+esc(s.name)+'</b><div class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div></div></div><div class="row" style="justify-content:flex-end">'+verTag(s)+'</div></a>'; }
 
 async function cityData(city){
-  var r=await Promise.all([Store.getShops(city),Store.listProducts({city:city})]);
+  var r=await Promise.all([Store.getShops(city),Store.listProducts({city:city}),loadFollows()]);
   var map={}; r[0].forEach(function(s){ map[s.id]=s; });
   var shops=r[0].filter(visible).sort(function(a,b){ return (isPrem(b)?1:0)-(isPrem(a)?1:0)||(b.verified?1:0)-(a.verified?1:0)||(b.createdAt||0)-(a.createdAt||0); });
   function rank(p){ return (p.createdAt||0)+(isPrem(map[p.shopId])?3*864e5:0); }
-  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return (a.sold?1:0)-(b.sold?1:0)||rank(b)-rank(a); });
+  var prods=r[1].filter(function(p){ return map[p.shopId]&&visible(map[p.shopId]); }).sort(function(a,b){ return (gone(a)?1:0)-(gone(b)?1:0)||rank(b)-rank(a); });
   return {map:map,shops:shops,prods:prods};
 }
 
@@ -537,11 +633,11 @@ async function vHome(my){
   function fill(){
     var list=d.prods.filter(function(p){ return S.cat==='Tout'||p.cat===S.cat; });
     var pf=prefGet(), usePref=S.cat==='Tout'&&prefTop().length>0;
-    if(usePref){ list=list.map(function(p,i){ return {p:p,i:i}; }).sort(function(a,b){ return (a.p.sold?1:0)-(b.p.sold?1:0)||(pf[b.p.cat]||0)-(pf[a.p.cat]||0)||a.i-b.i; }).map(function(x){ return x.p; }); }
+    if(usePref){ list=list.map(function(p,i){ return {p:p,i:i}; }).sort(function(a,b){ return (gone(a.p)?1:0)-(gone(b.p)?1:0)||(pf[b.p.cat]||0)-(pf[a.p.cat]||0)||a.i-b.i; }).map(function(x){ return x.p; }); }
     var feat=[], seen={};
-    list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!p.sold&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
+    list.forEach(function(p){ var s=d.map[p.shopId]; if(s&&isPrem(s)&&!gone(p)&&!seen[p.shopId]&&feat.length<8){ seen[p.shopId]=1; feat.push(p); } });
     var fol=followGet(), fitems=[];
-    if(fol.length) list.forEach(function(p){ if(fol.indexOf(p.shopId)>-1&&!p.sold&&feat.indexOf(p)<0&&fitems.length<8) fitems.push(p); });
+    if(fol.length) list.forEach(function(p){ if(fol.indexOf(p.shopId)>-1&&!gone(p)&&feat.indexOf(p)<0&&fitems.length<8) fitems.push(p); });
     var promos=list.filter(function(p){ return promoPct(p)>0&&feat.indexOf(p)<0&&fitems.indexOf(p)<0; }).sort(function(a,b){ return promoPct(b)-promoPct(a); }).slice(0,8);
     var rest=list.filter(function(p){ return feat.indexOf(p)<0&&fitems.indexOf(p)<0&&promos.indexOf(p)<0; });
     $('#out').innerHTML = list.length
@@ -591,47 +687,88 @@ async function vProduct(my,id){
   if(!visible(s)&&!own&&!isAdmin()) return notFound();
   var msg='Bonjour, je suis intéressé(e) par « '+p.name+' » ('+money(p.price)+') vu sur '+APP+'.';
   var wa = own?'<span class="btn" aria-disabled="true" style="opacity:.55">Votre article</span>'
-    : p.sold?'<span class="btn" aria-disabled="true" style="opacity:.55">Article vendu</span>'
+    : gone(p)?'<span class="btn" aria-disabled="true" style="opacity:.55">'+(p.sold?'Article vendu':'Article épuisé')+'</span>'
     : null;
   var cb=wa===null?contactBtns(s,msg):null;
   if(cb) wa=cb.wa||cb.call;
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
-    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+priceHtml(p)+(promoPct(p)?' '+promoTag(p):'')+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+
+    '<h1 class="big">'+esc(p.name)+'</h1><div class="price" style="font-size:1.3rem">'+priceHtml(p)+(promoPct(p)?' '+promoTag(p):'')+(p.sold?' <span class="tag no">Vendu</span>':'')+'</div>'+ratingLine(p)+stockHtml(p)+
     '<p>'+esc(p.desc||'')+'</p>'+
     '<a class="box shoplink" href="#boutique-'+esc(s.id)+'"><div class="row" style="flex-wrap:nowrap;gap:10px">'+avatar(s)+'<div style="min-width:0"><div class="row"><b>'+esc(s.name)+'</b>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta">'+esc(s.area)+', '+esc(s.city)+'</div></div></div></a>'+
     '<div class="btns"><a class="btn ghost" href="#boutique-'+esc(s.id)+'">Voir la boutique</a>'+wa+'</div>'+
     (cb?(cb.wa?'<div class="btns" style="margin-top:-6px">'+cb.call+cb.sms+'</div>':'<div class="btns" style="margin-top:-6px;grid-template-columns:1fr">'+cb.sms+'</div>'):'')+
     (!S.user&&!own?'<p class="note" style="margin-top:-6px">Créez un compte gratuit (Google ou e-mail) pour contacter le vendeur.</p>':'')+
-    (!own&&!p.sold?'<button class="btn small" id="cart" style="margin-right:8px">'+(cartGet().indexOf(p.id)>-1?'✓ Dans mon panier':'Ajouter au panier')+'</button>':'')+
+    (!own&&!gone(p)?'<button class="btn small" id="cart" style="margin-right:8px">'+(cartGet().indexOf(p.id)>-1?'✓ Dans mon panier':'Ajouter au panier')+'</button>':'')+
     '<button class="btn ghost small" id="fav">'+(fav?'★ Dans mes favoris':'☆ Ajouter aux favoris')+'</button>'+
     shareRow('article-'+p.id,'Regarde « '+p.name+' » ('+money(p.price)+') sur '+APP+' :')+
+    '<div class="box" id="revbox" style="margin-top:16px"><h3>Avis</h3><p class="meta" style="margin:0">Chargement…</p></div>'+
     '<div class="tips" style="margin-top:16px"><h3>Pour acheter en sécurité</h3><ul><li>Payez à la livraison ou en main propre.</li><li>N’envoyez jamais d’argent à l’avance à un inconnu.</li><li>Préférez les boutiques avec le badge Vérifié.</li></ul></div>');
-  bindContact(p.shopId); countView(p,own); prefAdd(p.cat,1); $$('#wa,#call,#sms').forEach(function(a){ a.addEventListener('click',function(){ prefAdd(p.cat,3); }); });
+  showReviews(p,own,my); bindContact(p.shopId); countView(p,own); prefAdd(p.cat,1); $$('#wa,#call,#sms').forEach(function(a){ a.addEventListener('click',function(){ prefAdd(p.cat,3); }); });
   var cb2=$('#cart'); if(cb2) cb2.onclick=function(){
     if(!S.user){ S.after=location.hash; toast('Créez un compte gratuit pour utiliser le panier.'); location.hash='connexion'; return; }
     var a=cartGet(), i=a.indexOf(p.id); if(i>-1){ a.splice(i,1); cartSet(a); this.textContent='Ajouter au panier'; toast('Retiré du panier.'); } else { a.push(p.id); cartSet(a); this.textContent='✓ Dans mon panier'; toast('Ajouté au panier. Retrouvez-le dans Profil.'); }
   };
   $('#fav').onclick=function(){ var i=S.favs.indexOf(p.id); if(i>-1) S.favs.splice(i,1); else S.favs.push(p.id); lsSet('bq-favs',S.favs); this.textContent=i>-1?'☆ Ajouter aux favoris':'★ Dans mes favoris'; };
-  Store.getPhoto(p.id).then(function(ph){ if(ph&&my===rt){ var h=$('#hero'); if(h) h.innerHTML='<img src="'+ph+'" alt="'+esc(p.name)+'">'; } }).catch(function(){});
+  Store.getPhoto(p.id).then(function(ph){
+    if(!ph||my!==rt) return; var h=$('#hero'); if(!h) return;
+    h.innerHTML='<img src="'+ph+'" alt="'+esc(p.name)+'">';
+    if((p.photoCount||1)>1) Store.getPhotos(p.id,p.photoCount).then(function(more){
+      if(!more.length||my!==rt) return; var all=[ph].concat(more), h2=$('#hero'); if(!h2) return;
+      h2.style.position='relative';
+      h2.innerHTML='<div class="gal" id="gal">'+all.map(function(x,i){ return '<img src="'+x+'" alt="'+esc(p.name)+' '+(i+1)+'">'; }).join('')+'</div><span class="galn" id="galn">1 / '+all.length+'</span><button class="galb l" id="galp" aria-label="Photo précédente">‹</button><button class="galb r" id="galx" aria-label="Photo suivante">›</button>';
+      var g=$('#gal'), n=function(){ return Math.round(g.scrollLeft/g.clientWidth); };
+      g.onscroll=function(){ $('#galn').textContent=(n()+1)+' / '+all.length; };
+      $('#galp').onclick=function(){ g.scrollTo({left:Math.max(0,n()-1)*g.clientWidth,behavior:'smooth'}); };
+      $('#galx').onclick=function(){ g.scrollTo({left:Math.min(all.length-1,n()+1)*g.clientWidth,behavior:'smooth'}); };
+    }).catch(function(){});
+  }).catch(function(){});
+}
+
+async function showReviews(p,own,my){
+  var box=$('#revbox'); if(!box) return;
+  var list=[]; try{ list=await Store.listReviews(p.id); }catch(e){} if(my!==rt) return;
+  var mine=S.user&&list.filter(function(r){ return r.uid===S.user.uid; })[0], form='';
+  if(own) form='';
+  else if(!S.user) form='<p class="note">Connectez-vous et contactez le vendeur pour donner votre avis.</p>';
+  else if(mine) form='<p class="note">Merci, vous avez déjà donné votre avis.</p>';
+  else {
+    var ok=false; try{ ok=(await Store.contactState(p.shopId)).contacted; }catch(e){} if(my!==rt) return;
+    form=ok?'<div style="margin-top:12px"><b>Votre avis</b><div id="stars" role="group" aria-label="Note de 1 à 5">'+[1,2,3,4,5].map(function(i){ return '<button type="button" class="starb" data-s="'+i+'" aria-label="'+i+' étoile'+(i>1?'s':'')+'">★</button>'; }).join('')+'</div><textarea class="field" id="rtx" maxlength="400" placeholder="Votre commentaire (facultatif)"></textarea><div class="err" id="rerr" role="alert"></div><div style="margin-top:10px"><button class="btn small" id="rsend">Publier mon avis</button></div></div>'
+      :'<p class="note">Vous pourrez donner votre avis après avoir contacté le vendeur (WhatsApp, appel ou message).</p>';
+  }
+  var avg=list.length?list.reduce(function(a,r){ return a+r.stars; },0)/list.length:0;
+  box.innerHTML='<h3>Avis'+(list.length?' ('+list.length+')':'')+'</h3>'+
+    (list.length?'<p style="margin:0 0 8px"><span class="stars" style="font-size:1.2rem">'+starsStr(avg)+'</span> <b>'+avg.toFixed(1).replace('.',',')+' / 5</b> · '+list.length+' avis</p><div class="list">'+list.map(function(r){ return '<div class="line col"><div class="row"><b>'+esc(r.who||'Client')+'</b><span class="stars">'+starsStr(r.stars)+'</span><span class="meta">'+dateFr(r.createdAt)+'</span></div>'+(r.text?'<p style="margin:4px 0 0">'+esc(r.text)+'</p>':'')+(isAdmin()?'<div><button class="btn small danger" data-rd="'+esc(r.id)+'">Supprimer cet avis</button></div>':'')+'</div>'; }).join('')+'</div>':'<p class="meta" style="margin:0">Aucun avis pour l’instant.</p>')+form;
+  var st=0;
+  $$('.starb').forEach(function(b){ b.onclick=function(){ st=parseInt(b.getAttribute('data-s'),10); $$('.starb').forEach(function(x){ x.classList.toggle('on',parseInt(x.getAttribute('data-s'),10)<=st); }); }; });
+  var rs=$('#rsend'); if(rs) rs.onclick=async function(){
+    if(!st){ $('#rerr').textContent='Choisissez une note de 1 à 5 étoiles.'; return; }
+    rs.disabled=true; try{ await Store.addReview(p,st,$('#rtx').value.trim().slice(0,400),whoAmI()); toast('Merci pour votre avis.'); route(); }catch(e){ $('#rerr').textContent=e.message; rs.disabled=false; }
+  };
+  $$('[data-rd]').forEach(function(b){ b.onclick=async function(){ var r=list.filter(function(x){ return x.id===b.getAttribute('data-rd'); })[0]; if(!r) return; try{ await Store.deleteReview(r); toast('Avis supprimé.'); route(); }catch(e){ toast(e.message); } }; });
 }
 
 async function vShop(my,id){
   view('<a class="back" href="#" data-back="1">← Retour</a>'+loading());
   var s=await Store.getShop(id); if(my!==rt) return; if(!s) return notFound();
-  var mine=S.user&&S.user.uid===id;
+  var mine=S.user&&S.user.uid===id; await loadFollows(); await loadCfg(); if(my!==rt) return;
   if(!visible(s)&&!mine&&!isAdmin()) return notFound();
-  var prods=(await Store.listProducts({shopId:id})).sort(function(a,b){ return (a.sold?1:0)-(b.sold?1:0)||(b.createdAt||0)-(a.createdAt||0); }); if(my!==rt) return;
+  var prods=(await Store.listProducts({shopId:id})).sort(function(a,b){ return (gone(a)?1:0)-(gone(b)?1:0)||(b.createdAt||0)-(a.createdAt||0); }); if(my!==rt) return;
   var st={contacted:false,reported:false};
   if(S.user&&!mine){ try{ st=await Store.contactState(id); }catch(e){} if(my!==rt) return; }
   var rep;
   if(mine) rep='';
+  else if(!reportsOn()) rep='<p class="note">Les signalements sont momentanément désactivés.</p>';
   else if(!S.user) rep='<p class="note">Connectez-vous et contactez cette boutique pour pouvoir la signaler en cas de problème.</p>';
   else if(st.reported) rep='<p class="note">Vous avez déjà signalé cette boutique. Merci.</p>';
   else if(!st.contacted) rep='<p class="note">Vous pourrez signaler cette boutique après l’avoir contactée (WhatsApp, appel ou message).</p>';
-  else rep='<details><summary>Signaler cette boutique</summary><label for="why">Raison</label><select class="field" id="why">'+REASONS.map(function(r){ return '<option>'+esc(r)+'</option>'; }).join('')+'</select><div style="margin-top:12px"><button class="btn small danger" id="report">Envoyer le signalement</button></div><div class="msg" id="rmsg" role="status"></div></details>';
+  else rep='<details><summary>Signaler cette boutique</summary><label for="why">Raison</label><select class="field" id="why">'+REASONS.map(function(r){ return '<option>'+esc(r)+'</option>'; }).join('')+'</select><label for="whyd">Que s’est-il passé ? (facultatif)</label><textarea class="field" id="whyd" maxlength="300" placeholder="Expliquez en quelques mots"></textarea><div style="margin-top:12px"><button class="btn small danger" id="report">Envoyer le signalement</button></div><div class="msg" id="rmsg" role="status"></div></details>';
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
-    '<div class="row" style="flex-wrap:nowrap;gap:14px">'+avatar(s,'lg')+'<div style="min-width:0"><h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+premTag(s)+repTag(s)+'</div></div></div>'+
+    '<div class="banner" id="banner" style="'+(shopCol(s)?'background:linear-gradient(135deg,'+shopCol(s)+',#0006)':'')+'"></div>'+
+    '<div class="shophead">'+avatar(s,'lg')+'<div><h1 class="big">'+esc(s.name)+verTag(s)+'</h1><div class="row" style="margin:6px 0">'+premTag(s)+repTag(s)+'</div></div></div>'+
+    (s.tagline?'<p style="margin:8px 0 0;font-weight:600">'+esc(s.tagline)+'</p>':'')+
+    '<p class="meta" id="fcount" style="margin:6px 0 0">'+folLabel(s.followerCount||0)+(s.hours?' · '+esc(s.hours):'')+'</p>'+
     '<p class="meta">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</p>'+(s.about?'<p>'+esc(s.about)+'</p>':'')+
     (mine?'<div class="box"><b>C’est votre boutique.</b> <a href="#profil">Gérer ma boutique</a></div>'
       : (function(){ var c=contactBtns(s,'Bonjour, je vous contacte depuis '+APP+'.'); return c.wa?'<div class="btns" style="grid-template-columns:1fr;margin-bottom:0">'+c.wa+'</div><div class="btns" style="margin-top:10px">'+c.call+c.sms+'</div>':'<div class="btns">'+c.call+c.sms+'</div>'; })())+
@@ -641,14 +778,25 @@ async function vShop(my,id){
     (prods.length?'<div class="grid">'+prods.map(function(p){ return card(p,s); }).join('')+'</div>':'<div class="empty"><p>Cette boutique n’a pas encore d’articles.</p></div>')+
     '<div class="box" style="margin-top:20px">'+rep+'<p class="note">Un signalement ne prouve pas qu’une boutique est malhonnête : chaque cas est vérifié. L’application met en relation. Le vendeur est responsable de ses articles et de la livraison.</p></div>');
   bindContact(id);
-  var fb=$('#follow'); if(fb) fb.onclick=function(){ var a=followGet(), i=a.indexOf(s.id); if(i>-1) a.splice(i,1); else a.push(s.id); lsSet('bq-follow',a); this.textContent=i>-1?'♡ Suivre cette boutique':'♥ Vous suivez cette boutique'; toast(i>-1?'Boutique retirée.':'Vous suivez cette boutique.'); };
+  if(s.hasBanner) Store.getBanner(id).then(function(b){ var el=$('#banner'); if(b&&el&&my===rt) el.innerHTML='<img src="'+b+'" alt="">'; }).catch(function(){});
+  var fb=$('#follow'); if(fb) fb.onclick=async function(){
+    if(!S.user){ S.after=location.hash; toast('Créez un compte gratuit pour suivre une boutique.'); location.hash='connexion'; return; }
+    var on=followGet().indexOf(s.id)>-1; fb.disabled=true;
+    try{
+      if(on){ await Store.unfollow(s.id); S.follows=followGet().filter(function(x){ return x!==s.id; }); s.followerCount=Math.max(0,(s.followerCount||0)-1); }
+      else { await Store.follow(s.id); S.follows=followGet().concat([s.id]); s.followerCount=(s.followerCount||0)+1; }
+      fb.textContent=on?'♡ Suivre cette boutique':'♥ Vous suivez cette boutique'; var fc=$('#fcount'); if(fc) fc.textContent=folLabel(s.followerCount)+(s.hours?' · '+s.hours:''); toast(on?'Boutique retirée.':'Vous suivez cette boutique.');
+    }catch(e){ toast('Action impossible pour le moment.'); }
+    fb.disabled=false;
+  };
   var r=$('#report'); if(r) r.onclick=async function(){
     r.disabled=true;
-    try{ await Store.report(id,$('#why').value); $('#rmsg').textContent='Signalement envoyé. Merci.'; }
+    try{ await Store.report(id,$('#why').value,(($('#whyd')||{}).value||'').trim().slice(0,300)); $('#rmsg').textContent='Signalement envoyé. Merci.'; }
     catch(e){ $('#rmsg').className='err'; $('#rmsg').textContent=e.message; r.disabled=false; }
   };
 }
 
+var SHOPCOLORS=[['Vert (par défaut)',''],['Bleu','#1D6FB8'],['Orange','#D9731A'],['Rouge','#C23B3B'],['Violet','#7A4FC2'],['Noir','#2B2B2B']];
 function shopForm(s){
   s=s||{};
   var canPhone=!s.id||s.approved===false, ph8=digits(s.phone||(S.user&&S.user.phone)||'').slice(-8);
@@ -662,6 +810,11 @@ function shopForm(s){
     (canPhone?'<label for="sph">Numéro WhatsApp de la boutique</label><div class="phonebox"><span>+227</span><input class="field" id="sph" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="90 00 00 00" value="'+esc(ph8)+'"></div><p class="note" style="margin-top:4px">Les clients vous écrivent, vous appellent ou vous envoient un SMS sur ce numéro.</p>':'<p class="meta" style="margin-top:12px">WhatsApp : <b>'+esc(fmtPhone(s.phone))+'</b></p>')+
     '<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="swo"'+(s.waOff?' checked':'')+'> Je n’ai pas WhatsApp : les clients m’appelleront</label>'+
     '<label for="sb">Présentation (facultatif)</label><textarea class="field" id="sb">'+esc(s.about||'')+'</textarea>'+
+    '<label for="stg">Slogan (facultatif)</label><input class="field" id="stg" maxlength="80" autocomplete="off" placeholder="Ex. La mode qui vous ressemble" value="'+esc(s.tagline||'')+'">'+
+    '<label for="sh">Horaires (facultatif)</label><input class="field" id="sh" maxlength="80" autocomplete="off" placeholder="Ex. Tous les jours, 8h à 20h" value="'+esc(s.hours||'')+'">'+
+    '<label for="scol">Couleur de la boutique</label><select class="field" id="scol">'+SHOPCOLORS.map(function(c){ return '<option value="'+c[1]+'"'+((s.color||'')===c[1]?' selected':'')+'>'+c[0]+'</option>'; }).join('')+'</select>'+
+    '<label for="sbn">Bannière : grande image en haut de la boutique (facultatif)</label><input class="field" id="sbn" type="file" accept="image/*">'+
+    (s.hasBanner?'<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="sbr"> Retirer la bannière</label>':'')+
     '<div class="err" id="err" role="alert"></div>'+
     '<div style="margin-top:14px"><button class="btn" type="submit">'+(s.id?'Enregistrer':'Créer ma boutique')+'</button></div></form>';
 }
@@ -670,11 +823,16 @@ function bindShopForm(after){
     e.preventDefault();
     var v=function(i){ return $('#'+i).value.trim(); };
     if(!v('sn')||!v('sa')){ $('#err').textContent='Remplissez le nom et le quartier.'; return; }
-    var patch={name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb'),waOff:$('#swo').checked}, sp=$('#sph');
+    var patch={name:v('sn'),cat:v('sc'),city:v('sy'),area:v('sa'),about:v('sb'),tagline:v('stg'),hours:v('sh'),color:$('#scol').value,waOff:$('#swo').checked}, sp=$('#sph');
     if(sp){ var d=digits(sp.value); if(d.indexOf('227')===0&&d.length===11) d=d.slice(3); if(d.length!==8){ $('#err').textContent='Entrez les 8 chiffres du numéro WhatsApp.'; return; } patch.phone='+227'+d; }
     var lf=$('#slogo').files[0];
     if(lf){ try{ patch.logo=await squareImage(lf,192,.75); }catch(x){ $('#err').textContent=x.message; return; } }
     else if($('#srm')&&$('#srm').checked) patch.logo='';
+    var bf=$('#sbn').files[0];
+    try{
+      if(bf){ var bd=await coverImage(bf,720,240,.7); await Store.setBanner(bd); patch.hasBanner=true; }
+      else if($('#sbr')&&$('#sbr').checked){ await Store.setBanner(null); patch.hasBanner=false; }
+    }catch(x){ $('#err').textContent=x.message; return; }
     try{ await Store.saveShop(patch); toast('Boutique enregistrée.'); after(); }
     catch(x){ $('#err').textContent=x.message; }
   };
@@ -700,10 +858,12 @@ async function vSell(my){
   }
   view('<div class="top"><h1>Vendre un article</h1></div><p class="meta">Boutique : <b>'+esc(s.name)+'</b> · '+have+' / '+lim+' articles</p>'+(s.approved===false?'<p class="note">Votre boutique n’est pas encore visible : <a href="#profil">terminez l’approbation dans votre profil</a>.</p>':'')+
     '<form id="pf" novalidate>'+
-    '<label for="pph">Photo</label><input class="field" id="pph" type="file" accept="image/*">'+
+    '<label for="pph">Photo principale</label><input class="field" id="pph" type="file" accept="image/*">'+
+    '<label for="pph2">Autres photos (facultatif, 2 au maximum)</label><input class="field" id="pph2" type="file" accept="image/*" multiple>'+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off">'+
     '<label for="pp">Prix en F CFA</label><input class="field" id="pp" inputmode="numeric" autocomplete="off">'+
     '<label for="po">Ancien prix, s’il y a une réduction (facultatif)</label><input class="field" id="po" inputmode="numeric" autocomplete="off" placeholder="Ex. 10 000">'+
+    '<label for="pq">Quantité en stock (facultatif)</label><input class="field" id="pq" inputmode="numeric" autocomplete="off" placeholder="Laissez vide si vous ne comptez pas le stock">'+
     '<label for="pc">Catégorie</label><select class="field" id="pc">'+CATS.map(function(c){ return '<option'+(c===s.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="pd">Description (facultatif)</label><textarea class="field" id="pd"></textarea>'+
     '<div class="err" id="err" role="alert"></div>'+
@@ -715,11 +875,13 @@ async function vSell(my){
     if(!v('pn')){ err.textContent='Donnez un nom à l’article.'; return; }
     if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
     var old=parseInt(digits(v('po')),10)||0; if(old&&old<=price){ err.textContent='L’ancien prix doit être plus grand que le nouveau prix.'; return; }
+    var xf=$('#pph2').files; if(xf.length>2){ err.textContent='Choisissez 2 photos supplémentaires au maximum.'; return; }
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
+      var ex=await extraPhotos(xf);
       var photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5);
       var thumb=await compress(f,360,.6);
-      var np={name:v('pn'),price:price,cat:v('pc'),desc:v('pd'),city:s.city,thumb:thumb}; if(old) np.oldPrice=old; var id=await Store.addProduct(np,photo);
+      var np={name:v('pn'),price:price,cat:v('pc'),desc:v('pd'),city:s.city,thumb:thumb,qty:qtyVal(v('pq')),photoCount:1+ex.length}; if(old) np.oldPrice=old; var id=await Store.addProduct(np,photo,ex);
       toast('Article publié.'); location.hash='article-'+id;
     }catch(x){ err.textContent=x.message; b.disabled=false; }
   };
@@ -802,8 +964,12 @@ async function vProfile(my){
   view('<div class="top"><h1>Profil</h1></div>'+loading());
   var s=await Store.getShop(S.user.uid); if(my!==rt) return;
   var prods=s?await Store.listProducts({shopId:s.id}):[]; if(my!==rt) return;
-  var fshops=(await Promise.all(followGet().map(function(id){ return Store.getShop(id).catch(function(){ return null; }); }))).filter(function(x){ return x&&visible(x); });
+  await loadFollows(); var fshops=(await Promise.all(followGet().map(function(id){ return Store.getShop(id).catch(function(){ return null; }); }))).filter(function(x){ return x&&visible(x); });
   var cartP=(await Promise.all(cartGet().map(function(id){ return Store.getProduct(id).catch(function(){ return null; }); }))).filter(Boolean); if(my!==rt) return;
+  var myOrd=[], shOrd=[], ordShops={};
+  try{ myOrd=await Store.listMyOrders(); await Promise.all(myOrd.map(function(o){ if(ordShops[o.shopId]) return null; ordShops[o.shopId]={}; return Store.getShop(o.shopId).then(function(x){ ordShops[o.shopId]=x||{}; }).catch(function(){}); })); }catch(e){}
+  if(s){ try{ shOrd=await Store.listShopOrders(); }catch(e){} }
+  if(my!==rt) return;
   var favs=(await Promise.all(S.favs.map(function(id){ return Store.getProduct(id).catch(function(){ return null; }); }))).filter(Boolean); if(my!==rt) return;
   var h='<div class="top"><h1>Profil</h1></div><div class="box"><div class="meta">Connecté avec</div><b>'+esc(S.user.phone?fmtPhone(S.user.phone):(S.user.email||''))+'</b></div>';
   var totalViews=0, topP=null; prods.forEach(function(p){ totalViews+=p.views||0; if((p.views||0)>0&&(!topP||p.views>topP.views)) topP=p; });
@@ -813,20 +979,22 @@ async function vProfile(my){
     else if(s.verifyCode) vstate='<p class="meta">Envoyez ce code sur WhatsApp à l’équipe, avec une photo de vous devant votre boutique tenant un papier avec la date du jour.</p><div class="big-code">'+esc(s.verifyCode)+'</div><div style="margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="'+waLink(ADMIN,'Mon code : '+s.verifyCode+' — boutique « '+s.name+' » ('+s.city+')')+'">Envoyer sur WhatsApp</a></div>';
     else vstate='<button class="btn small" id="askver">Demander le badge Vérifié</button>';
     h+='<div class="box"><div class="row">'+avatar(s)+'<h2>'+esc(s.name)+'</h2>'+verTag(s)+premTag(s)+repTag(s)+'</div><div class="meta" style="margin:4px 0 10px">'+esc(s.cat)+' · '+esc(s.area)+', '+esc(s.city)+'</div>'+
-      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts reçus</div></div>':'<div><div class="stat">—</div><div class="meta">contacts reçus<br>réservé au premium</div></div>')+(isPrem(s)?'<div><div class="stat">'+totalViews+'</div><div class="meta">vues des articles</div></div>':'<div><div class="stat">—</div><div class="meta">vues<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div></div>'+(isPrem(s)&&topP?'<p class="meta" style="margin:12px 0 0">Article le plus regardé : <b>'+esc(topP.name)+'</b> ('+topP.views+' vue'+(topP.views>1?'s':'')+')</p>':'')+'</div>'+
+      '<div class="row" style="gap:24px">'+(isPrem(s)?'<div><div class="stat">'+(s.contactCount||0)+'</div><div class="meta">contacts reçus</div></div>':'<div><div class="stat">—</div><div class="meta">contacts reçus<br>réservé au premium</div></div>')+(isPrem(s)?'<div><div class="stat">'+totalViews+'</div><div class="meta">vues des articles</div></div>':'<div><div class="stat">—</div><div class="meta">vues<br>réservé au premium</div></div>')+'<div><div class="stat">'+prods.filter(function(p){ return !p.sold; }).length+' / '+limitOf(s)+'</div><div class="meta">articles</div></div><div><div class="stat">'+(s.followerCount||0)+'</div><div class="meta">abonnés</div></div></div>'+(isPrem(s)&&topP?'<p class="meta" style="margin:12px 0 0">Article le plus regardé : <b>'+esc(topP.name)+'</b> ('+topP.views+' vue'+(topP.views>1?'s':'')+')</p>':'')+'</div>'+
       '<div class="box" id="sales"></div>'+
+      '<div class="box"><h3>Commandes reçues'+(shOrd.filter(function(o){ return o.status==='pending'; }).length?' ('+shOrd.filter(function(o){ return o.status==='pending'; }).length+' en attente)':'')+'</h3>'+(shOrd.length?'<div class="list">'+shOrd.map(function(o){ return '<div class="line col"><a href="#article-'+esc(o.pid)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(o.name)+'</b><div class="meta">'+money(o.price)+' · '+esc(o.buyerWho||'Client')+' · '+dateFr(o.createdAt)+'</div></a><div class="row">'+ordTag(o.status)+(o.status==='pending'?'<button class="btn small" data-os="'+esc(o.id)+'" data-st="confirmed">Confirmer</button><button class="btn small ghost" data-os="'+esc(o.id)+'" data-st="refused">Refuser</button>':'')+(o.status==='confirmed'?'<button class="btn small" data-os="'+esc(o.id)+'" data-st="delivered">Marquer livrée</button>':'')+'</div></div>'; }).join('')+'</div>':'<p class="meta" style="margin:0">Les commandes de vos clients apparaîtront ici. Confirmer une commande retire 1 au stock si vous le comptez.</p>')+'</div>'+
       (isPrem(s)?'<div class="box"><h3>Premium</h3><p class="msg" style="margin:0 0 10px">Actif jusqu’au '+dateFr(s.premiumUntil)+'</p><a class="btn small ghost" href="#premium">Prolonger</a></div>'
         :'<div class="box"><h3>Passer premium</h3><p class="meta" style="margin:0 0 10px">Jusqu’à '+PREM.maxLimit+' articles, badge doré, en tête de liste, « À la une » et statistiques.</p><a class="btn small" href="#premium">Découvrir le premium</a></div>')+
       approvalBox(s)+(!visible(s)&&s.approved!==false?'<div class="tips"><h3>Boutique masquée</h3><p style="margin:0">Votre boutique n’est pas visible par les clients en ce moment. Contactez l’équipe sur WhatsApp.</p></div>':'')+
       (s.approved===false?'':'<div class="box"><h3>Badge Vérifié</h3>'+vstate+'</div>')+
       (visible(s)?'<div class="box"><h3>Faire connaître ma boutique</h3><p class="meta" style="margin:0">Envoyez le lien de votre boutique dans vos statuts et à vos contacts WhatsApp.</p>'+shareRow('boutique-'+s.id,'Découvre ma boutique « '+s.name+' » sur '+APP+' :')+'</div>':'')+
-      '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line col"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b>'+(p.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+money(p.price)+(isPrem(s)?' · '+(p.views||0)+' vue'+((p.views||0)>1?'s':''):'')+'</div></a><div class="row"><a class="btn small ghost" href="#modifier-'+esc(p.id)+'">Modifier</a><button class="btn small ghost" data-sold="'+esc(p.id)+'" data-v="'+(p.sold?'0':'1')+'">'+(p.sold?'Remettre en vente':'Marquer vendu')+'</button><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
+      '<div class="box"><h3>Mes articles</h3>'+(prods.length?'<div class="list">'+prods.map(function(p){ return '<div class="line col"><a href="#article-'+esc(p.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(p.name)+'</b>'+(p.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+money(p.price)+(isPrem(s)?' · '+(p.views||0)+' vue'+((p.views||0)>1?'s':''):'')+(p.qty===0?' · <b>Épuisé</b>':'')+'</div></a>'+(p.qty!=null?'<div class="row" style="gap:8px"><span class="meta">Stock : <b>'+p.qty+'</b></span><button class="btn small ghost" data-q="'+esc(p.id)+'" data-d="-1" aria-label="Retirer 1 au stock">−</button><button class="btn small ghost" data-q="'+esc(p.id)+'" data-d="1" aria-label="Ajouter 1 au stock">+</button></div>':'')+'<div class="row"><a class="btn small ghost" href="#modifier-'+esc(p.id)+'">Modifier</a><button class="btn small ghost" data-sold="'+esc(p.id)+'" data-v="'+(p.sold?'0':'1')+'">'+(p.sold?'Remettre en vente':'Marquer vendu')+'</button><button class="btn small danger" data-del="'+esc(p.id)+'">Supprimer</button></div></div>'; }).join('')+'</div>':'<p class="meta">Aucun article.</p>')+
       '<div style="margin-top:12px"><a class="btn small" href="#vendre">Ajouter un article</a> <button class="btn small ghost" id="edit">Modifier la boutique</button></div></div><div id="editbox"></div>';
   } else {
     h+='<div class="empty"><h2>Devenez vendeur</h2><p>Créez votre boutique gratuitement en 2 minutes et vendez à tout le Niger.</p><a class="btn" href="#vendre">Devenir vendeur</a></div>';
   }
-  var ctot=0; cartP.forEach(function(x){ if(!x.sold) ctot+=x.price; });
-  h+='<div class="box" style="margin-top:14px"><h3>Mon panier</h3>'+(cartP.length?'<div class="list">'+cartP.map(function(x){ return '<div class="line"><a href="#article-'+esc(x.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(x.name)+'</b>'+(x.sold?' <span class="tag no">Vendu</span>':'')+'<div class="meta">'+priceHtml(x)+'</div></a><button class="btn small ghost" data-cartrm="'+esc(x.id)+'">Retirer</button></div>'; }).join('')+'</div><p style="margin:10px 0 0"><b>Total : '+money(ctot)+'</b></p><p class="note">Ouvrez chaque article pour contacter le vendeur. Le paiement et la livraison se font directement avec lui.</p>':'<p class="meta">Sur un article, appuyez sur « Ajouter au panier » pour garder ce que vous voulez acheter.</p>')+'</div>';
+  var ctot=0; cartP.forEach(function(x){ if(!gone(x)) ctot+=x.price; });
+  h+='<div class="box" style="margin-top:14px"><h3>Mon panier</h3>'+(cartP.length?'<div class="list">'+cartP.map(function(x){ return '<div class="line"><a href="#article-'+esc(x.id)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(x.name)+'</b>'+(gone(x)?' <span class="tag no">'+(x.sold?'Vendu':'Épuisé')+'</span>':'')+'<div class="meta">'+priceHtml(x)+'</div></a><div class="row" style="gap:6px">'+(gone(x)?'':'<button class="btn small" data-ord="'+esc(x.id)+'">Commander</button>')+'<button class="btn small ghost" data-cartrm="'+esc(x.id)+'">Retirer</button></div></div>'; }).join('')+'</div><p style="margin:10px 0 0"><b>Total : '+money(ctot)+'</b></p><p class="note">Ouvrez chaque article pour contacter le vendeur. Le paiement et la livraison se font directement avec lui.</p>':'<p class="meta">Sur un article, appuyez sur « Ajouter au panier » pour garder ce que vous voulez acheter.</p>')+'</div>';
+  h+='<div class="box" style="margin-top:14px"><h3>Mes commandes</h3>'+(myOrd.length?'<div class="list">'+myOrd.map(function(o){ return '<div class="line col"><a href="#article-'+esc(o.pid)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(o.name)+'</b><div class="meta">'+money(o.price)+' · '+esc((ordShops[o.shopId]||{}).name||'Boutique')+' · '+dateFr(o.createdAt)+'</div></a><div class="row">'+ordTag(o.status)+(o.status==='pending'?'<button class="btn small ghost" data-oc="'+esc(o.id)+'">Annuler</button>':'')+'</div></div>'; }).join('')+'</div>':'<p class="meta">Vos commandes apparaîtront ici. Depuis votre panier, appuyez sur « Commander ».</p>')+'</div>';
   h+='<div class="box" style="margin-top:14px"><h3>Mes favoris</h3>'+(favs.length?'<div class="grid">'+favs.map(function(p){ return card(p,null); }).join('')+'</div>':'<p class="meta">Appuyez sur « Ajouter aux favoris » sur un article pour le retrouver ici.</p>')+'</div>';
   h+='<div class="box"><h3>Boutiques que je suis</h3>'+(fshops.length?'<div class="list">'+fshops.map(shopRow).join('')+'</div>':'<p class="meta">Sur la page d’une boutique, appuyez sur « Suivre cette boutique » : ses nouveaux articles apparaîtront en haut de l’Accueil.</p>')+'</div>';
   h+='<div class="box"><h3>Installer l’application</h3><p class="meta" style="margin:0 0 6px"><b>Sur iPhone</b></p>'+installSteps(true)+'<p class="meta" style="margin:10px 0 6px"><b>Sur Android</b></p>'+installSteps(false)+'</div>';
@@ -837,8 +1005,12 @@ async function vProfile(my){
   var a=$('#askver'); if(a) a.onclick=async function(){ var code=String(Math.floor(1000+Math.random()*9000)); try{ await Store.saveShop({verifyCode:code}); route(); }catch(e){ toast(e.message); } };
   $$('[data-del]').forEach(function(b){ b.onclick=async function(){
     if(b.getAttribute('data-sure')!=='1'){ b.setAttribute('data-sure','1'); b.textContent='Confirmer'; return; }
-    try{ await Store.deleteProduct(b.getAttribute('data-del')); toast('Article supprimé.'); route(); }catch(e){ toast(e.message); } }; });
+    try{ var did=b.getAttribute('data-del'); await Store.deleteProduct(did,(prods.filter(function(x){ return x.id===did; })[0]||{}).photoCount||1); toast('Article supprimé.'); route(); }catch(e){ toast(e.message); } }; });
   $$('[data-sold]').forEach(function(b){ b.onclick=async function(){ try{ await Store.updateProduct(b.getAttribute('data-sold'),{sold:b.getAttribute('data-v')==='1',soldAt:b.getAttribute('data-v')==='1'?Date.now():0},null); route(); }catch(e){ toast(e.message); } }; });
+  $$('[data-q]').forEach(function(b){ b.onclick=async function(){ var id=b.getAttribute('data-q'), pr=prods.filter(function(x){ return x.id===id; })[0]; if(!pr) return; try{ await Store.updateProduct(id,{qty:Math.max(0,(pr.qty||0)+parseInt(b.getAttribute('data-d'),10))},null); route(); }catch(e){ toast(e.message); } }; });
+  $$('[data-ord]').forEach(function(b){ b.onclick=async function(){ var pr=cartP.filter(function(x){ return x.id===b.getAttribute('data-ord'); })[0]; if(!pr||gone(pr)) return; if(pr.shopId===S.user.uid){ toast('Vous ne pouvez pas commander votre propre article.'); return; } b.disabled=true; try{ await Store.addOrder(pr,whoAmI()); cartSet(cartGet().filter(function(i){ return i!==pr.id; })); toast('Commande envoyée. Contactez le vendeur pour le paiement et la livraison.'); route(); }catch(e){ toast(e.message); b.disabled=false; } }; });
+  $$('[data-oc]').forEach(function(b){ b.onclick=async function(){ try{ await Store.setOrderStatus(b.getAttribute('data-oc'),'cancelled'); toast('Commande annulée.'); route(); }catch(e){ toast('Annulation impossible.'); } }; });
+  $$('[data-os]').forEach(function(b){ b.onclick=async function(){ var id=b.getAttribute('data-os'), st=b.getAttribute('data-st'); try{ await Store.setOrderStatus(id,st); if(st==='confirmed'){ var o=shOrd.filter(function(x){ return x.id===id; })[0], pr=o&&prods.filter(function(x){ return x.id===o.pid; })[0]; if(pr&&pr.qty>0) await Store.updateProduct(pr.id,{qty:pr.qty-1},null); } route(); }catch(e){ toast('Action impossible.'); } }; });
   $$('[data-cartrm]').forEach(function(b){ b.onclick=function(){ cartSet(cartGet().filter(function(i){ return i!==b.getAttribute('data-cartrm'); })); route(); }; });
   var sb=$('#sales'); if(sb&&s){
     var per=lsGet('bq-sper','7');
@@ -876,6 +1048,8 @@ async function vAdmin(my){
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
       '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div></div>';
   }
+  await loadCfg(true); if(my!==rt) return;
+  var rbox='<div class="box"><h3>Signalements</h3><p class="meta" style="margin:0 0 10px">Les clients peuvent signaler une boutique après l’avoir contactée. Actuellement : <b>'+(reportsOn()?'activés':'désactivés')+'</b>. Les raisons s’affichent sous chaque boutique signalée.</p><button class="btn small '+(reportsOn()?'ghost':'')+'" id="rtog">'+(reportsOn()?'Désactiver les signalements':'Réactiver les signalements')+'</button></div>';
   var ms=new Date(); ms=new Date(ms.getFullYear(),ms.getMonth(),1).getTime();
   var plog=null; try{ plog=await Store.listPremiumLog(ms); }catch(e){} if(my!==rt) return;
   var seen={}, rev=0; (plog||[]).forEach(function(x){ seen[x.shopId]=1; rev+=x.price||0; });
@@ -884,20 +1058,21 @@ async function vAdmin(my){
   var its=Object.keys(AN.items).map(function(k){ return AN.items[k]; }).sort(function(a,b){ return b.at-a.at; }).slice(0,20);
   var news=its.length?'<div class="box"><h3>Nouveautés depuis votre dernière visite</h3>'+its.map(function(i){ return i.t==='shop'?'<div class="line"><a href="#boutique-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvelle boutique : <b>'+esc(i.name)+'</b> · '+esc(i.city||'')+'</a></div>':'<div class="line"><a href="#article-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvel article : <b>'+esc(i.name)+'</b></a></div>'; }).join('')+'</div>':'';
   var alerts=('Notification' in window)?(Notification.permission==='default'?'<div class="box"><h3>Alertes sur ce téléphone</h3><p class="meta" style="margin:0 0 10px">Reçois une alerte quand une boutique ou un article est ajouté. Elles arrivent quand l’application est ouverte ou en arrière-plan, pas quand elle est complètement fermée.</p><button class="btn small" id="alertson">Activer les alertes</button></div>':(Notification.permission==='granted'?'<p class="note">Alertes activées sur ce téléphone.</p>':'')):'';
-  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+pstats+news+alerts+'<p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
+  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1>'+pstats+rbox+news+alerts+'<p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
   var al=$('#alertson'); if(al) al.onclick=function(){ try{ Notification.requestPermission().then(function(r){ toast(r==='granted'?'Alertes activées.':'Alertes refusées.'); route(); }); }catch(e){} };
+  var rt2=$('#rtog'); if(rt2) rt2.onclick=async function(){ try{ await Store.setConfig({reportsOn:!reportsOn()}); S.cfg.reportsOn=!reportsOn(); toast(reportsOn()?'Signalements réactivés.':'Signalements désactivés.'); route(); }catch(e){ toast(e.message); } };
   markNewsSeen();
   shops.forEach(function(s){
     if((s.reportCount||0)<1) return;
     Store.listReports(s.id).then(function(rs){
       var el=document.getElementById('r-'+s.id); if(!el) return;
-      el.innerHTML=rs.length?rs.map(function(r){ return '<span class="tag orange">'+esc(r.reason)+'</span>'; }).join(''):'<span class="meta">Raison non disponible.</span>';
+      el.innerHTML=rs.length?rs.map(function(r){ return '<span class="tag orange">'+esc(r.reason)+' · '+dateFr(r.createdAt)+'</span>'+(r.details?'<span class="meta" style="flex-basis:100%">« '+esc(r.details)+' »</span>':''); }).join(''):'<span class="meta">Raison non disponible.</span>';
     }).catch(function(){ var el=document.getElementById('r-'+s.id); if(el) el.innerHTML='<span class="meta">Raisons non lisibles.</span>'; });
   });
   $('#alist').onclick=async function(e){
     var b=e.target.closest('button[data-a]'); if(!b) return; var id=b.getAttribute('data-id'), a=b.getAttribute('data-a');
     try{
-      if(a==='reps'){ var rs=await Store.listReports(id); $('#r-'+id).innerHTML=rs.length?'<ul class="note">'+rs.map(function(r){ return '<li>'+esc(r.reason)+'</li>'; }).join('')+'</ul>':'<p class="note">Aucun signalement.</p>'; return; }
+      if(a==='reps'){ var rs=await Store.listReports(id); $('#r-'+id).innerHTML=rs.length?'<ul class="note">'+rs.map(function(r){ return '<li>'+esc(r.reason)+(r.details?' : '+esc(r.details):'')+'</li>'; }).join('')+'</ul>':'<p class="note">Aucun signalement.</p>'; return; }
       var sh=shops.filter(function(x){ return x.id===id; })[0]||{};
       if((a==='p0'||a.indexOf('pd')===0)&&b.getAttribute('data-sure')!=='1'){
         var was=b.textContent; b.setAttribute('data-sure','1'); b.textContent='Confirmer pour '+sh.name+' ?';
@@ -941,10 +1116,13 @@ async function vEdit(my,id){
   view('<a class="back" href="#profil">← Profil</a>'+loading());
   var p=await Store.getProduct(id); if(my!==rt) return; if(!p||p.ownerId!==S.user.uid) return notFound();
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Modifier l’article</h1>'+
-    '<form id="ef" novalidate><label for="pph">Changer la photo (facultatif)</label><input class="field" id="pph" type="file" accept="image/*">'+
+    '<form id="ef" novalidate><label for="pph">Changer la photo principale (facultatif)</label><input class="field" id="pph" type="file" accept="image/*">'+
+    '<label for="pph2">Remplacer les autres photos (facultatif, 2 au maximum)</label><input class="field" id="pph2" type="file" accept="image/*" multiple>'+
+    ((p.photoCount||1)>1?'<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="pxr"> Retirer les photos supplémentaires ('+((p.photoCount||1)-1)+')</label>':'')+
     '<label for="pn">Nom de l’article</label><input class="field" id="pn" autocomplete="off" value="'+esc(p.name)+'">'+
     '<label for="pp">Prix en F CFA</label><input class="field" id="pp" inputmode="numeric" autocomplete="off" value="'+esc(p.price)+'">'+
     '<label for="po">Ancien prix, s’il y a une réduction (facultatif)</label><input class="field" id="po" inputmode="numeric" autocomplete="off" placeholder="Laissez vide s’il n’y a pas de réduction" value="'+esc(p.oldPrice>p.price?p.oldPrice:'')+'">'+
+    '<label for="pq">Quantité en stock (facultatif)</label><input class="field" id="pq" inputmode="numeric" autocomplete="off" placeholder="Laissez vide si vous ne comptez pas le stock" value="'+(p.qty==null?'':esc(p.qty))+'">'+
     '<label for="pc">Catégorie</label><select class="field" id="pc">'+CATS.map(function(c){ return '<option'+(c===p.cat?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'+
     '<label for="pd">Description (facultatif)</label><textarea class="field" id="pd">'+esc(p.desc||'')+'</textarea>'+
     '<div class="err" id="err" role="alert"></div><div style="margin-top:14px"><button class="btn" id="psub" type="submit">Enregistrer</button></div></form>');
@@ -954,11 +1132,14 @@ async function vEdit(my,id){
     if(!v('pn')){ err.textContent='Donnez un nom à l’article.'; return; }
     if(!(price>0)){ err.textContent='Indiquez un prix valide.'; return; }
     var old=parseInt(digits(v('po')),10)||0; if(old&&old<=price){ err.textContent='L’ancien prix doit être plus grand que le nouveau prix.'; return; }
+    var xf=$('#pph2').files; if(xf.length>2){ err.textContent='Choisissez 2 photos supplémentaires au maximum.'; return; }
     var b=$('#psub'); b.disabled=true; err.textContent='';
     try{
-      var patch={name:v('pn'),price:price,oldPrice:old,cat:v('pc'),desc:v('pd')}, photo=null;
+      var patch={name:v('pn'),price:price,oldPrice:old,qty:qtyVal(v('pq')),cat:v('pc'),desc:v('pd')}, photo=null, ex=null;
+      if(xf.length){ ex=await extraPhotos(xf); patch.photoCount=1+ex.length; }
+      else if($('#pxr')&&$('#pxr').checked){ ex=[]; patch.photoCount=1; }
       if(f){ photo=await compress(f,900,.72); if(photo.length>280000) photo=await compress(f,700,.6); if(photo.length>280000) photo=await compress(f,520,.5); patch.thumb=await compress(f,360,.6); }
-      await Store.updateProduct(id,patch,photo);
+      await Store.updateProduct(id,patch,photo,ex,p.photoCount||1);
       toast('Article modifié.'); location.hash='profil';
     }catch(x){ err.textContent=x.message; b.disabled=false; }
   };

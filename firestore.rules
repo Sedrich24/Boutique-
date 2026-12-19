@@ -9,6 +9,18 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && authPhone() == '+22796789388'; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function contactPath(shopId) { return /databases/$(database)/documents/contacts/$(request.auth.uid + '_' + shopId); }
+    function followPath(shopId) { return /databases/$(database)/documents/follows/$(request.auth.uid + '_' + shopId); }
+    function reviewPath(pid) { return /databases/$(database)/documents/reviews/$(request.auth.uid + '_' + pid); }
+    function cfgPath() { return /databases/$(database)/documents/config/app; }
+    // Les signalements peuvent être coupés par l'administrateur (document config/app, champ reportsOn).
+    function reportsEnabled() { return !exists(cfgPath()) || get(cfgPath()).data.get('reportsOn', true); }
+    // Champs de présentation de la boutique : slogan, horaires, couleur, bannière.
+    function shopTextOk(d) {
+      return (!('tagline' in d) || (d.tagline is string && d.tagline.size() <= 80))
+        && (!('hours' in d) || (d.hours is string && d.hours.size() <= 80))
+        && (!('color' in d) || (d.color is string && (d.color == '' || d.color.matches('#[0-9A-Fa-f]{6}'))))
+        && (!('hasBanner' in d) || d.hasBanner is bool);
+    }
     function reportPath(shopId) { return /databases/$(database)/documents/reports/$(request.auth.uid + '_' + shopId); }
 
     // Boutiques : une par compte (l'identifiant de la boutique = l'identifiant du compte).
@@ -28,13 +40,16 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.cleared == false
         && !('premiumUntil' in request.resource.data)
+        && (!('followerCount' in request.resource.data) || request.resource.data.followerCount == 0)
+        && shopTextOk(request.resource.data)
         && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000);
 
       allow update: if isAdmin()
         // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état, ni le premium, ni l'approbation.
         // Le numéro ne peut être corrigé que tant que la boutique n'est pas approuvée.
         || (signedIn() && request.auth.uid == shopId
-            && !changed().hasAny(['verified','reportCount','contactCount','status','cleared','premiumUntil','approved'])
+            && !changed().hasAny(['verified','reportCount','contactCount','followerCount','status','cleared','premiumUntil','approved'])
+            && shopTextOk(request.resource.data)
             && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000)
             && (!changed().hasAny(['phone'])
                 || (resource.data.approved == false
@@ -52,7 +67,20 @@ service cloud.firestore {
             && request.resource.data.reportCount == resource.data.reportCount + 1
             && exists(contactPath(shopId))
             && !exists(reportPath(shopId))
-            && existsAfter(reportPath(shopId)));
+            && existsAfter(reportPath(shopId))
+            && reportsEnabled())
+        // un utilisateur s'abonne à une boutique (une seule fois)
+        || (signedIn() && request.auth.uid != shopId
+            && changed().hasOnly(['followerCount'])
+            && request.resource.data.followerCount == resource.data.get('followerCount', 0) + 1
+            && !exists(followPath(shopId))
+            && existsAfter(followPath(shopId)))
+        // il se désabonne
+        || (signedIn() && request.auth.uid != shopId
+            && changed().hasOnly(['followerCount'])
+            && request.resource.data.followerCount == resource.data.get('followerCount', 0) - 1
+            && exists(followPath(shopId))
+            && !existsAfter(followPath(shopId)));
 
       allow delete: if isAdmin();
     }
@@ -69,7 +97,8 @@ service cloud.firestore {
     // Signalements : un document par client et par boutique, visibles par l'administrateur.
     match /reports/{id} {
       allow read: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
-      allow create: if signedIn()
+      allow create: if signedIn() && reportsEnabled()
+        && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 300))
         && id == request.auth.uid + '_' + request.resource.data.shopId
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.shopId != request.auth.uid;
@@ -83,16 +112,88 @@ service cloud.firestore {
         && request.resource.data.shopId == request.auth.uid
         && exists(/databases/$(database)/documents/shops/$(request.auth.uid))
         && request.resource.data.price is number && request.resource.data.price > 0
-        && request.resource.data.thumb.size() < 60000;
+        && request.resource.data.thumb.size() < 60000
+        && !('ratingSum' in request.resource.data) && !('ratingCount' in request.resource.data) && !('views' in request.resource.data)
+        && (!('qty' in request.resource.data) || request.resource.data.qty == null || (request.resource.data.qty is int && request.resource.data.qty >= 0));
+      // le vendeur modifie son article, mais pas les compteurs de vues et d'avis
       allow update: if signedIn() && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.shopId == resource.data.shopId
+        && !changed().hasAny(['views','ratingSum','ratingCount'])
         && request.resource.data.price is number && request.resource.data.price > 0
-        && request.resource.data.thumb.size() < 60000;
+        && request.resource.data.thumb.size() < 60000
+        && (!('qty' in request.resource.data) || request.resource.data.qty == null || (request.resource.data.qty is int && request.resource.data.qty >= 0));
+      // un client ajoute son avis : +1 avis et + la note, seulement si son avis est créé dans la même opération
+      allow update: if signedIn() && request.auth.uid != resource.data.ownerId
+        && changed().hasOnly(['ratingSum','ratingCount'])
+        && request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + 1
+        && !exists(reviewPath(pid))
+        && existsAfter(reviewPath(pid))
+        && request.resource.data.ratingSum == resource.data.get('ratingSum', 0) + getAfter(reviewPath(pid)).data.stars;
+      // l'administrateur corrige les compteurs quand il supprime un avis
+      allow update: if isAdmin();
       // Compteur de vues : n'importe qui peut ajouter exactement 1 au champ views, rien d'autre.
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
         && request.resource.data.views == resource.data.get('views', 0) + 1;
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Abonnés : un document par utilisateur et par boutique.
+    match /follows/{id} {
+      allow get: if signedIn() && id.matches(request.auth.uid + '_.*');
+      allow list: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.shopId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.shopId != request.auth.uid;
+      allow delete: if signedIn() && id.matches(request.auth.uid + '_.*');
+    }
+
+    // Avis : un par client et par article, seulement après avoir contacté la boutique. Pas de modification.
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.pid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() <= 400
+        && request.resource.data.who is string && request.resource.data.who.size() <= 30
+        && request.resource.data.shopId == get(/databases/$(database)/documents/products/$(request.resource.data.pid)).data.shopId
+        && request.resource.data.shopId != request.auth.uid
+        && exists(contactPath(request.resource.data.shopId));
+      allow delete: if isAdmin();
+    }
+
+    // Commandes : visibles par l'acheteur, le vendeur et l'administrateur.
+    match /orders/{oid} {
+      allow read: if signedIn() && (resource.data.buyerId == request.auth.uid || resource.data.shopId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.shopId != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.shopId == get(/databases/$(database)/documents/products/$(request.resource.data.pid)).data.shopId
+        && request.resource.data.price == get(/databases/$(database)/documents/products/$(request.resource.data.pid)).data.price
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.buyerWho is string && request.resource.data.buyerWho.size() <= 30;
+      // le vendeur confirme, refuse ou marque livrée ; l'acheteur peut annuler tant que c'est en attente
+      allow update: if signedIn() && changed().hasOnly(['status','updatedAt'])
+        && ((resource.data.shopId == request.auth.uid && request.resource.data.status in ['confirmed','delivered','refused'])
+            || (resource.data.buyerId == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'));
+    }
+
+    // Bannières des boutiques (chargées seulement sur la page de la boutique).
+    match /banners/{sid} {
+      allow read: if true;
+      allow create, update: if signedIn() && request.auth.uid == sid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.data.size() < 130000;
+      allow delete: if signedIn() && (request.auth.uid == sid || isAdmin());
+    }
+
+    // Réglages de l'application (ex. signalements activés ou non) : lus par tous, modifiés par l'administrateur.
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     // Journal des activations premium : réservé à l'administrateur.
