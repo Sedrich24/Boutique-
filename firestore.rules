@@ -19,7 +19,8 @@ service cloud.firestore {
       return (!('tagline' in d) || (d.tagline is string && d.tagline.size() <= 80))
         && (!('hours' in d) || (d.hours is string && d.hours.size() <= 80))
         && (!('color' in d) || (d.color is string && (d.color == '' || d.color.matches('#[0-9A-Fa-f]{6}'))))
-        && (!('hasBanner' in d) || d.hasBanner is bool);
+        && (!('hasBanner' in d) || d.hasBanner is bool)
+        && (!('catOther' in d) || (d.catOther is string && d.catOther.size() <= 40));
     }
     function reportPath(shopId) { return /databases/$(database)/documents/reports/$(request.auth.uid + '_' + shopId); }
 
@@ -40,6 +41,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.cleared == false
         && !('premiumUntil' in request.resource.data)
+        && !('noReports' in request.resource.data)
         && (!('followerCount' in request.resource.data) || request.resource.data.followerCount == 0)
         && shopTextOk(request.resource.data)
         && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000);
@@ -48,7 +50,7 @@ service cloud.firestore {
         // le vendeur modifie sa boutique, mais ni le badge, ni les compteurs, ni l'état, ni le premium, ni l'approbation.
         // Le numéro ne peut être corrigé que tant que la boutique n'est pas approuvée.
         || (signedIn() && request.auth.uid == shopId
-            && !changed().hasAny(['verified','reportCount','contactCount','followerCount','status','cleared','premiumUntil','approved'])
+            && !changed().hasAny(['verified','reportCount','contactCount','followerCount','status','cleared','premiumUntil','approved','noReports'])
             && shopTextOk(request.resource.data)
             && (!('logo' in request.resource.data) || request.resource.data.logo.size() < 30000)
             && (!changed().hasAny(['phone'])
@@ -68,7 +70,8 @@ service cloud.firestore {
             && exists(contactPath(shopId))
             && !exists(reportPath(shopId))
             && existsAfter(reportPath(shopId))
-            && reportsEnabled())
+            && reportsEnabled()
+            && !resource.data.get('noReports', false))
         // un utilisateur s'abonne à une boutique (une seule fois)
         || (signedIn() && request.auth.uid != shopId
             && changed().hasOnly(['followerCount'])
@@ -98,10 +101,12 @@ service cloud.firestore {
     match /reports/{id} {
       allow read: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
       allow create: if signedIn() && reportsEnabled()
+        && !get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.get('noReports', false)
         && (!('details' in request.resource.data) || (request.resource.data.details is string && request.resource.data.details.size() <= 300))
         && id == request.auth.uid + '_' + request.resource.data.shopId
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.shopId != request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     // Articles.
@@ -114,12 +119,14 @@ service cloud.firestore {
         && request.resource.data.price is number && request.resource.data.price > 0
         && request.resource.data.thumb.size() < 60000
         && !('ratingSum' in request.resource.data) && !('ratingCount' in request.resource.data) && !('views' in request.resource.data)
+        && (!('catOther' in request.resource.data) || (request.resource.data.catOther is string && request.resource.data.catOther.size() <= 40))
         && (!('qty' in request.resource.data) || request.resource.data.qty == null || (request.resource.data.qty is int && request.resource.data.qty >= 0));
       // le vendeur modifie son article, mais pas les compteurs de vues et d'avis
       allow update: if signedIn() && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.shopId == resource.data.shopId
         && !changed().hasAny(['views','ratingSum','ratingCount'])
+        && (!('catOther' in request.resource.data) || (request.resource.data.catOther is string && request.resource.data.catOther.size() <= 40))
         && request.resource.data.price is number && request.resource.data.price > 0
         && request.resource.data.thumb.size() < 60000
         && (!('qty' in request.resource.data) || request.resource.data.qty == null || (request.resource.data.qty is int && request.resource.data.qty >= 0));
