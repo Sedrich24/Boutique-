@@ -44,6 +44,13 @@ a{color:var(--accent)}
 .top h1{font-size:1.3rem}
 .sel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .search{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.catbtn{display:flex;align-items:center;gap:10px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-weight:600;text-decoration:none}
+.catbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.catbtn span{margin-left:auto;color:var(--accent);font-size:.85rem}
+.catgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding-bottom:20px}
+.cattile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;padding:14px 2px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:.74rem;font-weight:600;text-align:center;cursor:pointer;overflow-wrap:break-word}
+.cattile .ci{font-size:1.8rem;line-height:1}
+.cattile[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chipb{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500}
@@ -260,7 +267,8 @@ function seenGet(){ var a=lsGet('bq-seen',[]); return Array.isArray(a)?a:[]; }
 function countView(p,own){ if(own) return; var a=seenGet(); if(a.indexOf(p.id)>-1) return; a.push(p.id); if(a.length>400) a=a.slice(-400); lsSet('bq-seen',a); try{ Store.viewProduct(p.id).catch(function(){}); }catch(e){} }
 function followGet(){ return S.follows||[]; }
 async function loadFollows(){ if(S.user){ try{ S.follows=await Store.listFollows(); }catch(e){} } else S.follows=[]; }
-var CATS = ['Vêtements','Nourriture','Beauté','Électronique','Maison','Services','Autre'];
+var CATS = ['Femme','Homme','Enfant','Vêtements','Chaussures','Sacs et accessoires','Nourriture','Beauté','Téléphones','Électronique','Électroménager','Maison','Bébé','Voiture et moto','Services','Autre'];
+var CATICON = {'Tout':'🛍️','Femme':'👗','Homme':'👔','Enfant':'🧒','Vêtements':'👕','Chaussures':'👟','Sacs et accessoires':'👜','Nourriture':'🍲','Beauté':'💄','Téléphones':'📱','Électronique':'🎧','Électroménager':'🔌','Maison':'🛋️','Bébé':'🍼','Voiture et moto':'🏍️','Services':'🛠️','Autre':'✨'};
 var CITIES = ['Niamey','Maradi','Zinder','Agadez','Tahoua','Dosso','Tillabéri','Diffa'];
 var REASONS = ['Arnaque ou article non reçu','Faux prix ou fausses photos','Vendeur impoli ou menaçant','Autre'];
 
@@ -639,6 +647,7 @@ function failed(e){ view('<div class="empty"><h2>Chargement impossible</h2><p>'+
 function notFound(){ view('<a class="back" href="#">← Accueil</a><div class="empty"><h2>Introuvable</h2><p>Cette page n’existe plus.</p></div>'); }
 function citySel(){ return '<select class="sel" id="city" aria-label="Ville">'+CITIES.map(function(c){ return '<option'+(c===S.city?' selected':'')+'>'+c+'</option>'; }).join('')+'</select>'; }
 function bindCity(){ var c=$('#city'); if(c) c.onchange=function(){ S.city=c.value; lsSet('bq-city',S.city); route(); }; }
+function catsBtn(){ return '<a class="catbtn" href="#categories"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Catégories'+(S.cat!=='Tout'?' · '+esc(S.cat):'')+'<span>Voir tout ›</span></a>'; }
 function chips(){ return '<div class="chips" id="chips">'+['Tout'].concat(CATS).map(function(c){ return '<button class="chipb" aria-pressed="'+(c===S.cat)+'" data-cat="'+c+'">'+c+'</button>'; }).join('')+'</div>'; }
 function isPrem(s){ return (s&&s.premiumUntil||0)>Date.now(); }
 function limitOf(s){ return isPrem(s)?PREM.maxLimit:PREM.freeLimit; }
@@ -675,7 +684,7 @@ async function vHome(my){
   var hint=(!isStandalone()&&!lsGet('bq-hint',false))?'<div class="box" id="hint"><h3>Installer l’application</h3><p class="meta" style="margin:0">Gardez-la sur votre écran d’accueil, comme une application.</p>'+installSteps(isIOS())+'<button class="btn small ghost" id="hintok">Compris</button></div>':'';
   var fl=Object.keys(FN.items).map(function(k){ return FN.items[k]; }).sort(function(a,b){ return b.at-a.at; }).slice(0,10);
   var fbox=fl.length?'<div class="box"><h3>Nouveautés de vos boutiques</h3>'+fl.map(function(i){ return '<div class="line"><a href="#article-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvel article : <b>'+esc(i.name)+'</b></a></div>'; }).join('')+'</div>':'';
-  view('<div class="top"><h1>'+esc(APP)+'</h1><div class="tr">'+citySel()+cartLink()+'</div></div>'+hint+fbox+chips()+'<div id="out">'+loading()+'</div>');
+  view('<div class="top"><h1>'+esc(APP)+'</h1><div class="tr">'+citySel()+cartLink()+'</div></div>'+hint+fbox+catsBtn()+chips()+'<div id="out">'+loading()+'</div>');
   bindCity(); markFollowSeen();
   var hk=$('#hintok'); if(hk) hk.onclick=function(){ lsSet('bq-hint',true); var h=$('#hint'); if(h) h.remove(); };
   var d=await cityData(S.city); if(my!==rt) return;
@@ -710,8 +719,13 @@ async function vPromos(my){
     :'<div class="empty"><h2>Aucune promotion pour l’instant</h2><p>Les articles en réduction de '+esc(S.city)+' apparaîtront ici.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
 }
 
+async function vCats(my){
+  view('<div class="top"><h1>Catégories</h1></div><div class="catgrid">'+['Tout'].concat(CATS).map(function(c){ return '<button class="cattile" data-cat="'+esc(c)+'" aria-pressed="'+(c===S.cat)+'"><span class="ci">'+CATICON[c]+'</span><span>'+(c==='Tout'?'Tout voir':esc(c))+'</span></button>'; }).join('')+'</div>');
+  $('.catgrid').onclick=function(e){ var b=e.target.closest('button'); if(!b) return; S.cat=b.getAttribute('data-cat'); if(S.cat!=='Tout') prefAdd(S.cat,1); location.hash='#'; };
+}
+
 async function vSearch(my){
-  view('<div class="top"><h1>Rechercher</h1><div class="tr">'+citySel()+cartLink()+'</div></div><input class="search" id="q" type="search" placeholder="Un article ou une boutique" value="'+esc(S.q)+'" aria-label="Rechercher">'+chips()+'<div id="out">'+loading()+'</div>');
+  view('<div class="top"><h1>Rechercher</h1><div class="tr">'+citySel()+cartLink()+'</div></div><input class="search" id="q" type="search" placeholder="Un article ou une boutique" value="'+esc(S.q)+'" aria-label="Rechercher">'+catsBtn()+chips()+'<div id="out">'+loading()+'</div>');
   bindCity();
   var d=await cityData(S.city); if(my!==rt) return;
   function fill(){
@@ -1263,6 +1277,7 @@ function route(){
   if(h===''||h==='accueil'){ setTab('home'); run(function(){ return vHome(my); }); }
   else if(h==='recherche'){ setTab('search'); run(function(){ return vSearch(my); }); }
   else if(h==='promotions'){ setTab('promo'); run(function(){ return vPromos(my); }); }
+  else if(h==='categories'){ setTab('home'); run(function(){ return vCats(my); }); }
   else if(h==='caddie'){ setTab('home'); run(function(){ return vCaddie(my); }); }
   else if(h==='parametres'){ setTab('me'); run(function(){ return vSettings(my); }); }
   else if(h==='vendre'){ setTab('sell'); run(function(){ return vSell(my); }); }
