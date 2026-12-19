@@ -260,7 +260,7 @@ async function extraPhotos(files){
 }
 function cartIcon(plus){ return '<svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L21 7H6"/>'+(plus?'<path d="M13 8.5v5M10.5 11h5"/>':'')+'</svg>'; }
 function camIcon(){ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>'; }
-function cartLink(){ if(ROLE==='seller') return ''; var n=cartGet().length; return '<a class="cartlink" href="#caddie" aria-label="Mon caddie">'+cartIcon(false)+(n?'<span class="dot">'+n+'</span>':'')+'</a>'; }
+function cartLink(){ var n=cartGet().length; return '<a class="cartlink" href="#caddie" aria-label="Mon caddie">'+cartIcon(false)+(n?'<span class="dot">'+n+'</span>':'')+'</a>'; }
 var ROLE='guest';
 function navApply(){
   var q=function(t){ return document.querySelector('nav.bar a[data-tab="'+t+'"]'); };
@@ -286,7 +286,7 @@ function cartToggle(id,el){
   var a=cartGet(), i=a.indexOf(id); if(i>-1){ a.splice(i,1); toast('Retiré du caddie.'); } else { a.push(id); toast('Ajouté au caddie.'); }
   cartSet(a); if(el) el.classList.toggle('on',i<=-1); cartBadgeUpdate();
 }
-function cadd(p){ return (ROLE==='seller'||gone(p)||(S.user&&S.user.uid===p.shopId))?'':'<span class="cadd'+(cartGet().indexOf(p.id)>-1?' on':'')+'" role="button" tabindex="0" data-cadd="'+esc(p.id)+'" aria-label="Ajouter au caddie">'+cartIcon(true)+'</span>'; }
+function cadd(p){ return (gone(p)||(S.user&&S.user.uid===p.shopId))?'':'<span class="cadd'+(cartGet().indexOf(p.id)>-1?' on':'')+'" role="button" tabindex="0" data-cadd="'+esc(p.id)+'" aria-label="Ajouter au caddie">'+cartIcon(true)+'</span>'; }
 function catLabel(o){ return (o.cat==='Autre'&&o.catOther)?'Autre ('+o.catOther+')':(o.cat||''); }
 function shortMoney(n){ return Number(n).toLocaleString('fr-FR')+' F'; }
 function tile(p){ return '<a class="tile'+(gone(p)?' sold':'')+'" href="#article-'+esc(p.id)+'">'+(p.thumb?'<img src="'+p.thumb+'" alt="'+esc(p.name)+'" loading="lazy">':'<span class="ti">'+initial(p.name)+'</span>')+'<span class="tg">'+(p.sold?'<span class="tag no">Vendu</span>':(p.qty===0?'<span class="tag no">Épuisé</span>':(promoPct(p)?'<span class="tag promo">−'+promoPct(p)+' %</span>':'')))+'</span><span class="tp">'+shortMoney(p.price)+'</span></a>'; }
@@ -787,7 +787,7 @@ async function vProduct(my,id){
     : gone(p)?'<span class="btn" aria-disabled="true" style="opacity:.55">'+(p.sold?'Article vendu':'Article épuisé')+'</span>'
     : null;
   var cb=wa===null?contactBtns(s,msg):null;
-  var cartB=(own||gone(p)||ROLE==='seller')?'':'<button class="btn ghost cartb'+(cartGet().indexOf(p.id)>-1?' on':'')+'" id="cart" aria-label="Ajouter au caddie">'+cartIcon(true)+'</button>';
+  var cartB=(own||gone(p))?'':'<button class="btn ghost cartb'+(cartGet().indexOf(p.id)>-1?' on':'')+'" id="cart" aria-label="Ajouter au caddie">'+cartIcon(true)+'</button>';
   var sbarHtml=cb?(cartB+cb.call+cb.sms+cb.wa):wa;
   view('<a class="back" href="#" data-back="1">← Retour</a>'+
     '<div class="hero" id="hero">'+(p.thumb?'<img id="himg" src="'+p.thumb+'" alt="'+esc(p.name)+'">':'<span>'+initial(p.name)+'</span>')+'</div>'+
@@ -1152,7 +1152,7 @@ async function vProfile(my){
   } else {
     h+='<div class="empty"><h2>Devenez vendeur</h2><p>Créez votre boutique gratuitement en 2 minutes et vendez à tout le Niger.</p><a class="btn" href="#vendre">Devenir vendeur</a></div>';
   }
-  h+='<div class="qtiles"><a class="qtile" href="#favoris"><b>'+S.favs.length+'</b>Favoris</a><a class="qtile" href="#vus"><b>'+Math.min(seenGet().length,30)+'</b>Vus récemment</a>'+(s?'<a class="qtile" href="#vendre"><b>'+prods.length+'</b>Mes articles</a>':'<a class="qtile" href="#caddie"><b>'+cartGet().length+'</b>Caddie</a>')+'</div>';
+  h+='<div class="qtiles"><a class="qtile" href="#favoris"><b>'+S.favs.length+'</b>Favoris</a><a class="qtile" href="#vus"><b>'+Math.min(seenGet().length,30)+'</b>Vus récemment</a>'+'<a class="qtile" href="#caddie"><b>'+cartGet().length+'</b>Caddie</a>'+'</div>';
   if(!s) h+='<div class="box" style="margin-top:14px"><h3>Devenir vendeur</h3><p class="meta" style="margin:0 0 10px">Gratuit. Montrez vos articles et recevez les contacts des clients sur WhatsApp.</p><a class="btn small" href="#vendre">Créer ma boutique</a></div>';
   h+='<div class="box" style="margin-top:14px"><h3>Mes commandes</h3>'+(myOrd.length?'<div class="list">'+myOrd.map(function(o){ return '<div class="line col"><a href="#article-'+esc(o.pid)+'" style="text-decoration:none;color:inherit;min-width:0"><b>'+esc(o.name)+'</b><div class="meta">'+money(o.price)+' · '+esc((ordShops[o.shopId]||{}).name||'Boutique')+' · '+dateFr(o.createdAt)+'</div></a><div class="row">'+ordTag(o.status)+(o.status==='pending'?'<button class="btn small ghost" data-oc="'+esc(o.id)+'">Annuler</button>':'')+'</div></div>'; }).join('')+'</div>':'<p class="meta">Vos commandes apparaîtront ici. Depuis votre caddie, appuyez sur « Commander ».</p>')+'</div>';
   h+='<div class="box" style="margin-top:14px"><h3>Mes favoris</h3>'+(favs.length?'<div class="grid">'+favs.map(function(p){ return card(p,null); }).join('')+'</div>':'<p class="meta">Appuyez sur « Ajouter aux favoris » sur un article pour le retrouver ici.</p>')+'</div>';
