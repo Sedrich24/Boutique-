@@ -203,6 +203,27 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Messages des utilisateurs à l'administrateur (un défaut, une idée, ce qui marche bien).
+    // Chaque compte a 10 emplacements au maximum (identifiant = uid_0 … uid_9) : pas de spam possible.
+    // Seul l'administrateur peut y ajouter une réponse.
+    match /feedback/{fid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if signedIn()
+        && fid.matches(request.auth.uid + '_[0-9]')
+        && request.resource.data.keys().hasOnly(['uid','who','role','kind','text','page','ua','status','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.kind in ['bug','idea','good']
+        && request.resource.data.role in ['seller','buyer']
+        && request.resource.data.text is string && request.resource.data.text.size() >= 5 && request.resource.data.text.size() <= 600
+        && request.resource.data.who is string && request.resource.data.who.size() <= 40
+        && request.resource.data.page is string && request.resource.data.page.size() <= 40
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 160
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is number;
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
     // Journal des activations premium : réservé à l'administrateur.
     match /premiumLog/{id} {
       allow read, create, delete: if isAdmin();
