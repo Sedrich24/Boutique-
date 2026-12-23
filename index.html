@@ -7,28 +7,15 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
-/* Concept : un marché de poche. Fond vert-gris froid, texte encre, un seul accent vert profond pour la confiance. Bleu, jaune et orange sont réservés à l'état des signalements. */
+/* Concept : un marché de poche. Fond blanc (même si le téléphone est en mode sombre), texte encre, un seul accent vert profond pour la confiance. Bleu, jaune et orange sont réservés à l'état des signalements. */
 :root{
-  --bg:#F2F5F3; --surface:#FFFFFF; --ink:#13201B; --muted:#586861; --line:#D6DFDA;
+  color-scheme:only light;
+  --bg:#FFFFFF; --surface:#FFFFFF; --ink:#13201B; --muted:#586861; --line:#D6DFDA;
   --accent:#0E6B5A; --accent-ink:#FFFFFF; --soft:#E3F0EB;
   --warn-bg:#FFF3D6; --warn-ink:#6B4A0B; --danger:#B3261E;
   --blue-bg:#E1ECFA; --blue-ink:#1D4E89; --orange-bg:#FFE6CF; --orange-ink:#8A4208; --vbadge:#1D9BF0; --vgold:#E3A008;
   --font-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
   --font-body:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0E1613; --surface:#16211C; --ink:#E7EFEB; --muted:#9BAEA5; --line:#27362F;
-    --accent:#3FBF9F; --accent-ink:#06231C; --soft:#1B2E27;
-    --warn-bg:#2B2410; --warn-ink:#EBCB8B; --danger:#F2877F;
-    --blue-bg:#16263A; --blue-ink:#8DB8EE; --orange-bg:#33200F; --orange-ink:#F0B27A; color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0E1613; --surface:#16211C; --ink:#E7EFEB; --muted:#9BAEA5; --line:#27362F;
-  --accent:#3FBF9F; --accent-ink:#06231C; --soft:#1B2E27;
-  --warn-bg:#2B2410; --warn-ink:#EBCB8B; --danger:#F2877F;
-  --blue-bg:#16263A; --blue-ink:#8DB8EE; --orange-bg:#33200F; --orange-ink:#F0B27A; color-scheme:dark;
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;
