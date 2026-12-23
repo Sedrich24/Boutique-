@@ -1,4 +1,7 @@
+<!doctype html>
+<html lang="fr">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Boutiques du Quartier</title>
 <meta name="claude:search" content="Application de vitrines pour petits commerçants du Niger : on parcourt les articles par ville et catégorie, on ouvre une fiche avec photo et prix, on contacte le vendeur sur WhatsApp. Quatre onglets : accueil, recherche, vendre, profil. Connexion par numéro de téléphone, badge Vérifié, signalements, offre premium et espace d'administration. Ressemble à un site de petites annonces local, en français.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -18,6 +21,8 @@
   --font-body:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
 }
 *{box-sizing:border-box}
+html,body{overscroll-behavior:none;overflow-x:hidden;overflow-x:clip}
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;
   padding-block:0 100px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:680px;margin:0 auto}
@@ -1207,6 +1212,22 @@ var REASONS = ['Arnaque ou article non reçu','Faux prix ou fausses photos','Ven
 var mem = {};
 function lsGet(k,d){ if(k in mem) return mem[k]; try{ var v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); delete mem[k]; }catch(e){ mem[k]=v; } }
+
+/* couleur de la barre tout en haut (heure, batterie), choisie sur ce téléphone */
+var TOPCOLORS=[['Vert','#0E6B5A'],['Blanc','#FFFFFF'],['Bleu','#1D6FB8'],['Orange','#D9731A'],['Rouge','#C23B3B'],['Violet','#7A4FC2'],['Noir','#000000']];
+function topColor(){ var c=String(lsGet('bq-top','')); return /^#[0-9a-fA-F]{6}$/.test(c)?c:TOPCOLORS[0][1]; }
+function applyTop(){
+  var c=topColor(), m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content',c);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-top]'),function(b){ var on=b.getAttribute('data-top').toLowerCase()===c.toLowerCase(); b.setAttribute('aria-pressed',String(on)); b.style.boxShadow=on?'0 0 0 2px #fff,0 0 0 5px #13201B':''; });
+}
+function topBox(){
+  return '<div class="box"><h3>Couleur de la barre du haut</h3><div style="display:flex;flex-wrap:wrap;gap:14px;margin:12px 0">'+
+    TOPCOLORS.map(function(c){ var on=c[1].toLowerCase()===topColor().toLowerCase(); return '<button type="button" data-top="'+c[1]+'" aria-label="'+c[0]+'" aria-pressed="'+on+'" style="width:40px;height:40px;border-radius:50%;border:1px solid #999;background:'+c[1]+(on?';box-shadow:0 0 0 2px #fff,0 0 0 5px #13201B':'')+'"></button>'; }).join('')+
+    '</div><label class="meta" style="display:flex;align-items:center;gap:10px">Autre couleur <input type="color" id="topany" value="'+topColor()+'" style="width:56px;height:36px"></label></div>';
+}
+document.addEventListener('click',function(e){ var b=e.target.closest('[data-top]'); if(!b) return; lsSet('bq-top',b.getAttribute('data-top')); applyTop(); var i=document.getElementById('topany'); if(i) i.value=topColor(); });
+document.addEventListener('input',function(e){ if(e.target.id!=='topany') return; lsSet('bq-top',e.target.value); applyTop(); });
+applyTop();
 function $(s,r){ return (r||document).querySelector(s); }
 function $$(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -1936,6 +1957,7 @@ async function vSettings(my){
   var np=('Notification' in window)?Notification.permission:'none';
   view('<a class="back" href="#profil">← Profil</a><h1 class="big">Paramètres</h1>'+
     '<div class="box" style="padding-top:4px;padding-bottom:4px"><a class="setrow" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('Découvre '+APP+', les boutiques de ton quartier au Niger : '+shareUrl(''))+'">Partager l’application <span>›</span></a><a class="setrow" href="#ecrire">Écrire à l’administrateur (défaut, idée) <span>›</span></a><button class="setrow" id="swap" style="border-bottom:0">Changer de compte <span>›</span></button></div>'+
+    topBox()+
     (s?'<div class="box"><h3>Ma boutique</h3><p class="meta" style="margin:0 0 4px">Nom, photo de profil, bannière, slogan, horaires, couleur, catégorie.</p>'+shopForm(s)+'</div>':'<div class="box"><h3>Ma boutique</h3><p class="meta" style="margin:0 0 10px">Vous n’avez pas encore de boutique.</p><a class="btn small" href="#vendre">Devenir vendeur</a></div>')+
     '<div class="box"><h3>Alertes</h3>'+(np==='granted'?'<p class="msg" style="margin:0">Alertes activées sur ce téléphone.</p>':np==='default'?'<p class="meta" style="margin:0 0 10px">Recevez une alerte quand une boutique que vous suivez publie un nouvel article (application ouverte).</p><button class="btn small" id="alertson2">Activer les alertes</button>':np==='denied'?'<p class="note" style="margin:0">Les alertes sont bloquées dans les réglages de votre navigateur.</p>':'<p class="note" style="margin:0">Les alertes ne sont pas disponibles sur ce téléphone.</p>')+'</div>'+
     '<div class="box"><h3>Installer l’application</h3><p class="meta" style="margin:0 0 6px"><b>Sur iPhone</b></p>'+installSteps(true)+'<p class="meta" style="margin:10px 0 6px"><b>Sur Android</b></p>'+installSteps(false)+'</div>'+
@@ -2174,6 +2196,7 @@ function approvalBox(s){
 async function vProfile(my){
   if(!S.user){
     view('<div class="top"><h1>Profil</h1></div><div class="empty"><h2>Connectez-vous</h2><p>Avec votre numéro, vous contactez les vendeurs, vendez vos articles et signalez un problème.</p><a class="btn" href="#connexion" id="lg">Se connecter</a></div>'+
+      topBox()+
       '<div style="margin-top:18px"><a class="plain" href="#conditions">Conditions d’utilisation</a><a class="plain" href="#confidentialite">Confidentialité</a></div>');
     $('#lg').onclick=function(){ S.after='#profil'; };
     return;
