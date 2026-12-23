@@ -488,12 +488,24 @@ var Demo=(function(){
     getShop:function(id){ return Promise.resolve(load().shops[id]||null); },
     saveShop:function(patch){
       var d=load(), id=uid(), s=d.shops[id];
+      if(!s&&d.blocked&&d.blocked[id]) return Promise.reject(new Error('Ce compte ne peut pas créer de boutique.'));
       if(!s){ var ph=patch.phone||cur.phone, ap=!!cur.phone&&ph===cur.phone;
         s={id:id,ownerId:id,phone:ph,approved:ap,verified:false,reportCount:0,contactCount:0,followerCount:0,status:'active',cleared:false,verifyCode:ap?'':randCode(),createdAt:Date.now()}; }
       Object.keys(patch).forEach(function(k){ s[k]=patch[k]; });
       d.shops[id]=s; save(d); return Promise.resolve(s);
     },
     adminUpdateShop:function(id,patch){ var d=load(); Object.keys(patch).forEach(function(k){ d.shops[id][k]=patch[k]; }); save(d); return Promise.resolve(); },
+    adminDeleteShop:function(id,block){
+      var d=load(), s=d.shops[id]; if(!s) return Promise.resolve();
+      Object.keys(d.products).forEach(function(k){ if(d.products[k].shopId===id){ delete d.products[k]; delete d.photos[k]; delete d.photos[k+'_2']; delete d.photos[k+'_3']; } });
+      ['reports','contacts','follows','reviews','orders'].forEach(function(c){ var o=d[c]; if(!o) return; Object.keys(o).forEach(function(k){ if(o[k].shopId===id) delete o[k]; }); });
+      if(d.banners) delete d.banners[id];
+      if(block){ d.blocked=d.blocked||{}; d.blocked[id]={uid:id,name:s.name||'',phone:s.phone||'',at:Date.now()}; }
+      delete d.shops[id]; save(d); return Promise.resolve();
+    },
+    listBlocked:function(){ var d=load(), b=d.blocked||{}; return Promise.resolve(Object.keys(b).map(function(k){ return b[k]; }).sort(function(x,y){ return y.at-x.at; })); },
+    unblock:function(id){ var d=load(); if(d.blocked) delete d.blocked[id]; save(d); return Promise.resolve(); },
+    isBlocked:function(){ var d=load(); return Promise.resolve(!!(cur&&d.blocked&&d.blocked[cur.uid])); },
     listProducts:function(f){
       var d=load(); return Promise.resolve(Object.keys(d.products).map(function(k){return d.products[k];}).filter(function(p){
         return (!f.city||p.city===f.city)&&(!f.shopId||p.shopId===f.shopId); }));
@@ -603,6 +615,22 @@ var Fire=(function(){
       }).then(function(){ return Fire.getShop(id); });
     },
     adminUpdateShop:function(id,patch){ return db.collection('shops').doc(id).update(patch); },
+    adminDeleteShop:function(id,block){
+      var col=function(c){ return db.collection(c).where('shopId','==',id).get(); };
+      return Promise.all([col('products'),col('reports'),col('contacts'),col('follows'),col('reviews'),col('orders'),db.collection('shops').doc(id).get()]).then(function(r){
+        var refs=[];
+        r[0].docs.forEach(function(d){ var n=d.data().photoCount||1; refs.push(db.collection('photos').doc(d.id)); for(var i=2;i<=n;i++) refs.push(db.collection('photos').doc(d.id+'_'+i)); refs.push(d.ref); });
+        for(var j=1;j<=5;j++) r[j].docs.forEach(function(d){ refs.push(d.ref); });
+        refs.push(db.collection('banners').doc(id));
+        var sh=r[6].exists?r[6].data():{}, p=Promise.resolve();
+        for(var i=0;i<refs.length;i+=400) (function(c){ p=p.then(function(){ var b=db.batch(); c.forEach(function(ref){ b.delete(ref); }); return b.commit(); }); })(refs.slice(i,i+400));
+        if(block) p=p.then(function(){ return db.collection('blocked').doc(id).set({uid:id,name:sh.name||'',phone:sh.phone||'',at:Date.now()}); });
+        return p.then(function(){ return db.collection('shops').doc(id).delete(); });
+      });
+    },
+    listBlocked:function(){ return db.collection('blocked').get().then(docs).then(function(l){ return l.sort(function(a,b){ return b.at-a.at; }); }); },
+    unblock:function(id){ return db.collection('blocked').doc(id).delete(); },
+    isBlocked:function(){ return db.collection('blocked').doc(uid()).get().then(function(d){ return d.exists; }); },
     listProducts:function(f){
       var q=db.collection('products');
       if(f.shopId) q=q.where('shopId','==',f.shopId); else if(f.city) q=q.where('city','==',f.city);
@@ -1090,6 +1118,8 @@ async function vSell(my){
   view(loading());
   var s=await Store.getShop(S.user.uid); if(my!==rt) return;
   if(!s){
+    var blk=false; try{ blk=await Store.isBlocked(); }catch(e){} if(my!==rt) return;
+    if(blk){ view('<div class="top"><h1>Créer ma boutique</h1></div><div class="empty"><h2>Création impossible</h2><p>Ce compte ne peut pas créer de boutique. Si vous pensez que c’est une erreur, écrivez à l’administrateur.</p><a class="btn" href="#ecrire">Écrire à l’administrateur</a></div>'); return; }
     view('<div class="top"><h1>Créer ma boutique</h1></div><p class="meta">Gratuit. Vos clients vous contactent sur le numéro WhatsApp de la boutique.</p>'+shopForm()+
       '<p class="note">Si le numéro WhatsApp n’est pas celui de votre connexion, l’équipe doit l’approuver avant que la boutique soit visible (la marche à suivre s’affiche dans votre profil). Vous pourrez ensuite demander le badge Vérifié.</p>');
     bindShopForm(function(){ route(); });
@@ -1298,7 +1328,8 @@ async function vAdmin(my){
       '<div class="meta">'+esc(s.city)+' · '+esc(s.area)+' · <a href="'+waLink(s.phone,'')+'" target="_blank" rel="noopener">'+esc(fmtPhone(s.phone))+'</a></div>'+
       '<div class="meta">Contacts : '+(s.contactCount||0)+' · Vues : '+(vw[s.id]||0)+' · Signalements : '+(s.reportCount||0)+(s.verifyCode&&!s.verified?' · <b>Code reçu à comparer : '+esc(s.verifyCode)+'</b>':'')+'</div>'+
       (isPrem(s)?'<div class="meta">Premium jusqu’au '+dateFr(s.premiumUntil)+'</div>':'')+
-      '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div><div class="row" style="margin-top:8px">'+(s.noReports?'<button class="btn small" data-a="nor0" data-id="'+esc(s.id)+'">Autoriser les signalements</button>':'<button class="btn small ghost" data-a="nor1" data-id="'+esc(s.id)+'">Bloquer les signalements</button>')+((s.reportCount||0)>0?'<button class="btn small danger" data-a="clr" data-id="'+esc(s.id)+'">Effacer les signalements</button>':'')+'</div></div>';
+      '<div class="row" style="margin-top:10px">'+acts+'</div><div class="row" style="margin-top:8px">'+pacts+'</div><div class="row" style="margin-top:8px">'+(s.noReports?'<button class="btn small" data-a="nor0" data-id="'+esc(s.id)+'">Autoriser les signalements</button>':'<button class="btn small ghost" data-a="nor1" data-id="'+esc(s.id)+'">Bloquer les signalements</button>')+((s.reportCount||0)>0?'<button class="btn small danger" data-a="clr" data-id="'+esc(s.id)+'">Effacer les signalements</button>':'')+'</div>'+
+      '<div class="row" style="margin-top:8px"><button class="btn small danger" data-a="del" data-id="'+esc(s.id)+'">Supprimer définitivement</button></div></div>';
   }
   await loadCfg(true); if(my!==rt) return;
   var rbox='<div class="box"><h3>Signalements</h3><p class="meta" style="margin:0 0 10px">Les clients peuvent signaler une boutique après l’avoir contactée. Actuellement : <b>'+(reportsOn()?'activés':'désactivés')+'</b>. Les raisons s’affichent sous chaque boutique signalée.</p><button class="btn small '+(reportsOn()?'ghost':'')+'" id="rtog">'+(reportsOn()?'Désactiver les signalements':'Réactiver les signalements')+'</button></div>';
@@ -1310,7 +1341,12 @@ async function vAdmin(my){
   var its=Object.keys(AN.items).map(function(k){ return AN.items[k]; }).sort(function(a,b){ return b.at-a.at; }).slice(0,20);
   var news=its.length?'<div class="box"><h3>Nouveautés depuis votre dernière visite</h3>'+its.map(function(i){ return i.t==='msg'?'<div class="line"><a href="#messages" style="text-decoration:none;color:inherit">Nouveau message : <b>'+esc(i.name)+'</b></a></div>':i.t==='shop'?'<div class="line"><a href="#boutique-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvelle boutique : <b>'+esc(i.name)+'</b> · '+esc(i.city||'')+'</a></div>':'<div class="line"><a href="#article-'+esc(i.id)+'" style="text-decoration:none;color:inherit">Nouvel article : <b>'+esc(i.name)+'</b></a></div>'; }).join('')+'</div>':'';
   var alerts=('Notification' in window)?(Notification.permission==='default'?'<div class="box"><h3>Alertes sur ce téléphone</h3><p class="meta" style="margin:0 0 10px">Reçois une alerte quand une boutique ou un article est ajouté. Elles arrivent quand l’application est ouverte ou en arrière-plan, pas quand elle est complètement fermée.</p><button class="btn small" id="alertson">Activer les alertes</button></div>':(Notification.permission==='granted'?'<p class="note">Alertes activées sur ce téléphone.</p>':'')):'';
-  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1><a class="wlink" href="#messages" id="mbox" style="margin-top:0">Messages des utilisateurs <small id="mcount"></small><span class="go">›</span></a>'+pstats+rbox+news+alerts+'<p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div>');
+  view('<a class="back" href="#profil">← Profil</a><h1 class="big">Administration</h1><a class="wlink" href="#messages" id="mbox" style="margin-top:0">Messages des utilisateurs <small id="mcount"></small><span class="go">›</span></a>'+pstats+rbox+news+alerts+'<p class="meta">'+shops.length+' boutique'+(shops.length>1?'s':'')+'. Celles à contrôler sont en haut.</p><div id="alist">'+(shops.map(row).join('')||'<div class="empty"><p>Aucune boutique.</p></div>')+'</div><div id="blkbox"></div>');
+  Store.listBlocked().then(function(l){
+    var bx=$('#blkbox'); if(!bx||!l.length) return;
+    bx.innerHTML='<div class="box" style="margin-top:14px"><h3>Comptes supprimés et bloqués ('+l.length+')</h3><p class="meta" style="margin:0 0 8px">Ces comptes ne peuvent plus créer de boutique. Appuyez sur « Débloquer » pour les autoriser de nouveau.</p>'+l.map(function(x){ return '<div class="line" style="margin-top:6px"><span><b>'+esc(x.name||'Sans nom')+'</b><br><span class="meta">'+esc(fmtPhone(x.phone||''))+' · '+dateFr(x.at)+'</span></span><button class="btn small ghost" data-unb="'+esc(x.uid)+'">Débloquer</button></div>'; }).join('')+'</div>';
+    bx.onclick=async function(e){ var b=e.target.closest('button[data-unb]'); if(!b) return; try{ await Store.unblock(b.getAttribute('data-unb')); toast('Compte débloqué.'); route(); }catch(x){ toast(x.message); } };
+  }).catch(function(){});
   var al=$('#alertson'); if(al) al.onclick=function(){ try{ Notification.requestPermission().then(function(r){ toast(r==='granted'?'Alertes activées.':'Alertes refusées.'); route(); }); }catch(e){} };
   var rt2=$('#rtog'); if(rt2) rt2.onclick=async function(){ try{ await Store.setConfig({reportsOn:!reportsOn()}); S.cfg.reportsOn=!reportsOn(); toast(reportsOn()?'Signalements réactivés.':'Signalements désactivés.'); route(); }catch(e){ toast(e.message); } };
   Store.listFeedback().then(function(l){ var n=l.filter(function(x){ return x.status==='new'; }).length, e=$('#mcount'); if(e) e.textContent=n?n+' nouveau'+(n>1?'x':''):(l.length?'aucun nouveau':'aucun message'); }).catch(function(){});
@@ -1331,6 +1367,16 @@ async function vAdmin(my){
         var was=b.textContent; b.setAttribute('data-sure','1'); b.textContent='Confirmer pour '+sh.name+' ?';
         setTimeout(function(){ if(b.isConnected){ b.removeAttribute('data-sure'); b.textContent=was; } },5000);
         return;
+      }
+      if(a==='del'){
+        var ban=sh.status==='banned';
+        if(b.getAttribute('data-sure')!=='1'){
+          b.setAttribute('data-sure','1'); b.textContent='Appuyez encore pour supprimer '+(sh.name||'')+(ban?' et bloquer le compte':'');
+          setTimeout(function(){ if(b.isConnected){ b.removeAttribute('data-sure'); b.textContent='Supprimer définitivement'; } },6000);
+          return;
+        }
+        b.disabled=true; b.textContent='Suppression…';
+        await Store.adminDeleteShop(id,ban); toast('Boutique supprimée'+(ban?' et compte bloqué.':'.')); route(); return;
       }
       if(a==='nor1'||a==='nor0'){ await Store.adminUpdateShop(id,{noReports:a==='nor1'}); toast(a==='nor1'?'Signalements bloqués pour cette boutique.':'Signalements autorisés pour cette boutique.'); route(); return; }
       if(a==='clr'){ await Store.clearReports(id); toast('Signalements effacés.'); route(); return; }

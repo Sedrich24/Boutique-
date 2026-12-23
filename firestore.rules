@@ -22,6 +22,7 @@ service cloud.firestore {
         && (!('hasBanner' in d) || d.hasBanner is bool)
         && (!('catOther' in d) || (d.catOther is string && d.catOther.size() <= 40));
     }
+    function blockedPath(uid) { return /databases/$(database)/documents/blocked/$(uid); }
     function reportPath(shopId) { return /databases/$(database)/documents/reports/$(request.auth.uid + '_' + shopId); }
 
     // Boutiques : une par compte (l'identifiant de la boutique = l'identifiant du compte).
@@ -32,6 +33,7 @@ service cloud.firestore {
       // La boutique est approuvée d'office seulement si ce numéro est celui vérifié par SMS ;
       // sinon elle attend l'approbation de l'administrateur.
       allow create: if signedIn() && request.auth.uid == shopId
+        && !exists(blockedPath(request.auth.uid))
         && request.resource.data.phone is string
         && request.resource.data.phone.matches('[+]227[0-9]{8}')
         && request.resource.data.approved == (authPhone() == request.resource.data.phone)
@@ -95,6 +97,7 @@ service cloud.firestore {
         && id == request.auth.uid + '_' + request.resource.data.shopId
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.shopId != request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     // Signalements : un document par client et par boutique, visibles par l'administrateur.
@@ -142,7 +145,7 @@ service cloud.firestore {
       // Compteur de vues : n'importe qui peut ajouter exactement 1 au champ views, rien d'autre.
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views'])
         && request.resource.data.views == resource.data.get('views', 0) + 1;
-      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
     }
 
     // Abonnés : un document par utilisateur et par boutique.
@@ -153,7 +156,7 @@ service cloud.firestore {
         && id == request.auth.uid + '_' + request.resource.data.shopId
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.shopId != request.auth.uid;
-      allow delete: if signedIn() && id.matches(request.auth.uid + '_.*');
+      allow delete: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
     }
 
     // Avis : un par client et par article, seulement après avoir contacté la boutique. Pas de modification.
@@ -186,6 +189,7 @@ service cloud.firestore {
       allow update: if signedIn() && changed().hasOnly(['status','updatedAt'])
         && ((resource.data.shopId == request.auth.uid && request.resource.data.status in ['confirmed','delivered','refused'])
             || (resource.data.buyerId == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'));
+      allow delete: if isAdmin();
     }
 
     // Bannières des boutiques (chargées seulement sur la page de la boutique).
@@ -194,7 +198,7 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.auth.uid == sid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.data.size() < 130000;
-      allow delete: if signedIn() && (request.auth.uid == sid || isAdmin());
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == sid);
     }
 
     // Réglages de l'application (ex. signalements activés ou non) : lus par tous, modifiés par l'administrateur.
@@ -240,7 +244,14 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.data.size() < 400000;
-      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+    }
+
+    // Comptes supprimés par l'administrateur et bloqués : ils ne peuvent plus créer de boutique.
+    match /blocked/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
   }
 }
