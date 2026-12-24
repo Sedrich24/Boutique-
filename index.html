@@ -21,7 +21,7 @@
   --font-body:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{overscroll-behavior:none;overflow-x:hidden;overflow-x:clip}
+html,body{overscroll-behavior-x:none;overflow-x:hidden;overflow-x:clip}
 html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;
   padding-block:0 100px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -64,8 +64,10 @@ a{color:var(--accent)}
 .chipb{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500}
 .chipb[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .count{color:var(--muted);font-size:.9rem;margin:4px 0 10px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (min-width:560px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* articles en rangées qui défilent de gauche à droite */
+.grid{display:flex;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding-bottom:2px}
+.grid::-webkit-scrollbar{display:none}
+.grid>.card{flex:0 0 42%;max-width:200px;scroll-snap-align:start}
 .card{display:block;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;min-width:0}
 .card:hover{border-color:var(--accent)}
 .ph{aspect-ratio:1/1;max-width:100%;background:var(--soft);display:grid;place-items:center;overflow:hidden}
@@ -1672,6 +1674,12 @@ async function cityData(city){
 }
 
 /* ---------- vues ---------- */
+/* une rangée par catégorie, dans l'ordre où les articles arrivent */
+function strips(list,map){
+  var order=[], g={};
+  list.forEach(function(p){ var k=p.cat||'Autre'; if(!g[k]){ g[k]=[]; order.push(k); } g[k].push(p); });
+  return order.map(function(k){ return '<h3 style="margin:16px 0 8px">'+esc(k)+'</h3><div class="grid">'+g[k].map(function(p){ return card(p,map[p.shopId]); }).join('')+'</div>'; }).join('');
+}
 async function vHome(my){
   var hint=(!isStandalone()&&!lsGet('bq-hint',false))?'<div class="box" id="hint"><h3>Installer l’application</h3><p class="meta" style="margin:0">Gardez-la sur votre écran d’accueil, comme une application.</p>'+installSteps(isIOS())+'<button class="btn small ghost" id="hintok">Compris</button></div>':'';
   var fl=Object.keys(FN.items).map(function(k){ return FN.items[k]; }).sort(function(a,b){ return b.at-a.at; }).slice(0,10);
@@ -1695,7 +1703,7 @@ async function vHome(my){
       ? (feat.length?'<h2 class="une-h">★ À la une</h2><div class="une">'+feat.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         (fitems.length?'<h2 class="une-h">♥ Boutiques que vous suivez</h2><div class="une fol">'+fitems.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
         (promos.length?'<h2 class="une-h">Promotions <a href="#promotions" style="font-size:.8rem;font-weight:600;margin-left:6px">Tout voir</a></h2><div class="une fol">'+promos.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')+
-        '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p>'+(usePref?'<p class="note" style="margin:-6px 0 10px">Classés selon vos goûts : '+esc(prefTop().slice(0,2).join(', '))+'. <a href="#" id="prefreset">Effacer</a></p>':'')+(rest.length?'<div class="grid">'+rest.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>':'')
+        '<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' à '+esc(S.city)+'</p>'+(usePref?'<p class="note" style="margin:-6px 0 10px">Classés selon vos goûts : '+esc(prefTop().slice(0,2).join(', '))+'. <a href="#" id="prefreset">Effacer</a></p>':'')+strips(rest,d.map)
       : '<div class="empty"><h2>Aucun article ici pour l’instant</h2><p>Soyez le premier vendeur de '+esc(S.city)+' : vos articles seront en tête de liste.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
   }
   fill();
@@ -1708,7 +1716,7 @@ async function vPromos(my){
   bindCity();
   var d=await cityData(S.city); if(my!==rt) return;
   var list=d.prods.filter(function(p){ return promoPct(p)>0; }).sort(function(a,b){ return promoPct(b)-promoPct(a); });
-  $('#out').innerHTML=list.length?'<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' en réduction à '+esc(S.city)+'</p><div class="grid">'+list.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>'
+  $('#out').innerHTML=list.length?'<p class="count">'+list.length+' article'+(list.length>1?'s':'')+' en réduction à '+esc(S.city)+'</p>'+strips(list,d.map)
     :'<div class="empty"><h2>Aucune promotion pour l’instant</h2><p>Les articles en réduction de '+esc(S.city)+' apparaîtront ici.</p><a class="btn" href="#vendre">Vendre un article</a></div>';
 }
 
@@ -1727,7 +1735,7 @@ async function vSearch(my){
     var shops=d.shops.filter(function(s){ return (S.cat==='Tout'||s.cat===S.cat)&&(!q||(s.name+' '+s.area+' '+s.cat+' '+(s.about||'')).toLowerCase().indexOf(q)>-1); });
     var h='';
     if(shops.length) h+='<h2 style="margin:8px 0 10px">Boutiques</h2><div class="list">'+shops.map(shopRow).join('')+'</div>';
-    if(prods.length) h+='<h2 style="margin:18px 0 10px">Articles</h2><div class="grid">'+prods.map(function(p){ return card(p,d.map[p.shopId]); }).join('')+'</div>';
+    if(prods.length) h+='<h2 style="margin:18px 0 0">Articles</h2>'+strips(prods,d.map);
     $('#out').innerHTML=h||'<div class="empty"><h2>Aucun résultat</h2><p>Essayez un autre mot ou une autre catégorie.</p></div>';
   }
   fill();
